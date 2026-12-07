@@ -99,7 +99,7 @@ jobs:
           else
             echo "name=0.5.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           fi
-          echo "code=$(( (2000 + ${{ github.run_number }}) * 10 ))" >> "$GITHUB_OUTPUT"
+          echo "code=$(( 600000 + ${{ github.run_number }} ))" >> "$GITHUB_OUTPUT"
 
       - name: Fetch Cronet runtime AAR
         # Chromium's own prebuilt Cronet for the version pinned in gradle.properties, packed as one
@@ -145,3 +145,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "hongqi-${{ github.run_number }}" app/build/outputs/apk/release/*.apk --repo "${{ github.repository }}" --prerelease --title "Hongqi build ${{ github.run_number }}" --notes "${{ github.sha }}"
+
+  report-failure:
+    needs: [build]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Push the failure log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          for j in $(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
+            curl -sSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${{ github.repository }}/actions/jobs/$j/logs" | sed 's/\x1b\[[0-9;]*m//g' >> failed.log || true
+          done
+          tail -c 200000 failed.log > /tmp/fail.txt
+          git checkout --orphan "ci-logs-${{ github.run_number }}"
+          git rm -rq --cached . ; rm -rf ./*
+          cp /tmp/fail.txt fail.txt
+          git add fail.txt; git commit -qm "ci log"; git push origin HEAD
