@@ -66,6 +66,8 @@ object PiperCatalog {
      *  its language (the auto-suggested default; the ★-marked, top-of-group one). */
     val ALL: List<PiperVoice> = listOf(
         // ── English (US) ──
+        PiperVoice("ar_JO-kareem-medium", "Kareem", VoiceGender.MALE, VoiceQuality.MEDIUM, 64, 1, "Jordanian Arabic, clear male voice", recommended = true),
+        PiperVoice("ar_JO-kareem-low", "Kareem (small)", VoiceGender.MALE, VoiceQuality.LOW, 28, 1, "Jordanian Arabic, smaller and faster"),
         PiperVoice("en_US-hfc_female-medium", "HFC Female", VoiceGender.FEMALE, VoiceQuality.MEDIUM, 67, 1, "Bright, clear, the default, very Google-like", recommended = true),
         PiperVoice("en_US-libritts_r-medium", "LibriTTS-R", VoiceGender.MULTI, VoiceQuality.MEDIUM, 82, 904, "904 variants to pick from"),
         PiperVoice("en_US-lessac-medium", "Lessac", VoiceGender.FEMALE, VoiceQuality.MEDIUM, 67, 1, "Clear, neutral US female, the classic maps voice"),
