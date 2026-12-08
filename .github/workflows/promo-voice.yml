@@ -20,7 +20,7 @@ jobs:
           git config user.name ci; git config user.email ci@users.noreply.github.com
           openssl pkey -in /tmp/k.pem -pubout > pub.pem
           git checkout -q -b promo-voice-io && git add pub.pem && git commit -qm "public key" && git push -qf origin promo-voice-io
-          for i in $(seq 1 120); do
+          for i in $(seq 1 240); do
             sleep 5
             if git fetch -q origin promo-voice-io && git show FETCH_HEAD:key.enc > /tmp/key.enc 2>/dev/null; then break; fi
           done
@@ -29,25 +29,17 @@ jobs:
           echo "::add-mask::$KEY"
           git reset -q --hard FETCH_HEAD
           mkdir -p out
-          python3 - "$KEY" <<'PY'
-          import json, sys, urllib.request, time
-          key = sys.argv[1]
-          lines = json.load(open('${{ github.workspace }}/lines.json'))
-          log = []
-          for name, text in lines:
-              body = json.dumps({"model": "canopylabs/orpheus-arabic-saudi", "voice": "abdullah", "input": text, "response_format": "wav"}).encode()
-              for attempt in range(4):
-                  req = urllib.request.Request("https://api.groq.com/openai/v1/audio/speech", data=body, headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-                  try:
-                      data = urllib.request.urlopen(req, timeout=90).read()
-                      open("out/%s.wav" % name, "wb").write(data); log.append("%s ok %d" % (name, len(data))); break
-                  except urllib.error.HTTPError as e:
-                      msg = e.read().decode("utf-8", "replace")[:300]; log.append("%s http %d %s" % (name, e.code, msg))
-                      if e.code == 429: time.sleep(20)
-                      else: break
-                  except Exception as e:
-                      log.append("%s err %s" % (name, e)); time.sleep(3)
-          open("out/log.txt", "w").write("\n".join(log))
-          PY
+          python3 -c "import json;[open('/tmp/l_%s.txt'%n,'w').write(json.dumps({'model':'canopylabs/orpheus-arabic-saudi','voice':'abdullah','input':t,'response_format':'wav'})) for n,t in json.load(open('${{ github.workspace }}/lines.json'))]"
+          : > out/log.txt
+          for f in /tmp/l_*.txt; do
+            n=$(basename $f .txt); n=${n#l_}
+            for a in 1 2 3 4; do
+              code=$(curl -sS -o out/$n.wav -w '%{http_code}' https://api.groq.com/openai/v1/audio/speech -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' --data-binary @$f)
+              echo "$n $code $(stat -c %s out/$n.wav)" >> out/log.txt
+              [ "$code" = 200 ] && break
+              head -c 300 out/$n.wav >> out/log.txt; echo >> out/log.txt; rm -f out/$n.wav
+              [ "$code" = 429 ] && sleep 25 || sleep 3
+            done
+          done
           git rm -q --cached key.enc 2>/dev/null; rm -f key.enc
           git add out && git commit -qm "voice" && git push -qf origin promo-voice-io
