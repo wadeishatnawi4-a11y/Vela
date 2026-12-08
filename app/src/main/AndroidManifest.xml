@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Location is AOSP-only (LocationManager); no Play Services needed. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -331,6 +331,8 @@
                 <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
             </intent-filter>
         </receiver>
-    </application>
+            <!-- A fixed authority: a second copy of the app cannot install beside one that holds it. -->
+        <provider android:name="androidx.car.app.connection.provider" android:authorities="androidx.car.app.connection" tools:node="remove" />
+</application>
 
 </manifest>
