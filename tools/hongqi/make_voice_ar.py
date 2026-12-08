@@ -73,6 +73,18 @@ def phrases():
     for m in range(10, 950, 10):
         p.append("%d متر" % m)
     p += ["كيلو متر", "كيلو مترين"]
+    compact = os.environ.get("VOICE_SET", "").strip() == "compact"
+    if compact:
+        # Compact: kilometers are spoken from number clips (ClipVoice joins "12.3" as 12, فاصلة, 3).
+        p += ["فاصلة", "صفر"]
+        for n in range(1, 201):
+            p.append(str(n))
+        out, keys = [], set()
+        for x in p:
+            k = " ".join(tokenize(x))
+            if k not in keys:
+                keys.add(k); out.append(x)
+        return out
     seen = set()
     for t in range(11, 301):  # 1.1 .. 30.0 km in tenths
         if t == 20:  # 2 km is "كيلو مترين"
@@ -92,12 +104,18 @@ def phrases():
     return out
 
 
+FULL = ("equalizer=f=140:t=q:w=1.0:g=5,equalizer=f=3000:t=q:w=1.2:g=3,"
+        "acompressor=threshold=-20dB:ratio=4:attack=5:release=120:makeup=4,")
+
+
 def to_pcm(src, dst, raw_rate=None):
     pre = ["-f", "s16le", "-ar", str(raw_rate), "-ac", "1"] if raw_rate else []
+    fx = FULL if os.environ.get("VOICE_FX", "").strip() == "full" else ""
     subprocess.run([
         "ffmpeg", "-loglevel", "error", "-y", *pre, "-i", src,
-        "-af", "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.02,"
-               "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.04,areverse",
+        "-af", fx + "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.02,"
+               "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.04,areverse,"
+               "volume=0dB,alimiter=limit=0.95",
         "-ac", "1", "-ar", "16000", "-f", "s16le", dst], check=True)
 
 
@@ -118,7 +136,8 @@ def google(text, dst, key, voice):
 
 def elevenlabs(text, dst, key, voice):
     body = json.dumps({"text": text, "model_id": "eleven_multilingual_v2",
-                       "voice_settings": {"stability": 0.55, "similarity_boost": 0.8}}).encode()
+                       "voice_settings": {"stability": 0.75, "similarity_boost": 0.85, "style": 0.0,
+                                          "use_speaker_boost": True}}).encode()
     url = "https://api.elevenlabs.io/v1/text-to-speech/%s?output_format=pcm_16000" % voice
     req = urllib.request.Request(url, body, {"Content-Type": "application/json", "xi-api-key": key})
     with urllib.request.urlopen(req, timeout=120) as r:

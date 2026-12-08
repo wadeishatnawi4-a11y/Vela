@@ -1464,4 +1464,9 @@
     <string name="voice_error_retry">حاول مرة أخرى</string>
     <string name="voice_error_title">لم يبدأ البحث الصوتي</string>
     <string name="voice_error_vad">جزء من نموذج الصوت مفقود. أعد تنزيله من الإعدادات ← البحث.</string>
+    <string name="settings_voice_recorded">الصوت العربي المسجّل</string>
+    <string name="settings_voice_recorded_alice">أليس (بنت)</string>
+    <string name="settings_voice_recorded_daniel">دانيال (شب)</string>
+    <string name="settings_voice_recorded_sana">سناء (بنت، أردنية)</string>
+    <string name="settings_voice_recorded_off">إيقاف: يحكي الصوت اللي تحت</string>
 </resources>

@@ -136,15 +136,18 @@ jobs:
           EDGE_VOICE: ${{ vars.EDGE_VOICE }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The pack recorded by voice-clips.yml when there is one, else record with Edge here.
+          # Sana (Edge): the pack recorded by voice-clips.yml when there is one, else recorded here.
+          A=app/src/main/assets; mkdir -p $A
           if gh release download voice-ar -p voice_ar.zip --repo "${{ github.repository }}" -D /tmp/va 2>/dev/null; then
-            mkdir -p app/src/main/assets && unzip -q -o /tmp/va/voice_ar.zip -d app/src/main/assets
-            echo "voice_ar from the voice-ar release: $(cat app/src/main/assets/voice_ar/voice.txt)"
+            unzip -q -o /tmp/va/voice_ar.zip -d /tmp/va && rm -rf $A/voice_ar_sana && mv /tmp/va/voice_ar $A/voice_ar_sana
           else
             command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
             python3 -m pip install --quiet edge-tts
-            python3 tools/hongqi/make_voice_ar.py app/src/main/assets/voice_ar
+            python3 tools/hongqi/make_voice_ar.py $A/voice_ar_sana
           fi
+          # The ElevenLabs voices, recorded once and kept in the repository.
+          for z in tools/hongqi/voices/voice_ar_*.zip; do [ -f "$z" ] && unzip -q -o "$z" -d $A; done
+          for d in $A/voice_ar_*; do echo "$d: $(ls $d | wc -l) files, $(cat $d/voice.txt 2>/dev/null)"; done
 
       - name: Build release APK
         env:

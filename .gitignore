@@ -48,4 +48,6 @@ core/libs/*.jar
 # Python bytecode
 __pycache__/
 *.pyc
-app/src/main/assets/voice_ar/
+app/src/main/assets/voice_ar*/
+# Local secrets written by `elevenlabs onboard`
+/.env

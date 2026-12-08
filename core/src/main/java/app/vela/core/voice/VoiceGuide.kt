@@ -243,7 +243,7 @@ class VoiceGuide @Inject constructor(
             lead.stop()
             tts?.stop()
             neural?.stop()
-            ClipVoice.get(context)?.stop()
+            ClipVoice.stopAll()
             focusHandler.removeCallbacks(abandonFocusRunnable)
             synchronized(focusLock) {
                 activeUtterances = 0
@@ -685,7 +685,7 @@ class VoiceGuide @Inject constructor(
         lead.stop() // and any line still waiting out its focus lead
         tts?.stop()
         neural?.stop()
-        ClipVoice.get(context)?.stop()
+        ClipVoice.stopAll()
         // Drop any queued-but-unspoken prompts: once guidance stops (nav end / mute), a backlog is
         // stale and must not survive to be flushed later when a voice attaches (issue: stale burst).
         pending.clear()

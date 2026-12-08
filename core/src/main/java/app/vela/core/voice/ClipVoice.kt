@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Clips are 16 kHz mono 16-bit little-endian PCM, silence trimmed.
  */
-class ClipVoice private constructor(private val context: Context, private val index: Map<String, String>) {
+class ClipVoice private constructor(private val context: Context, private val index: Map<String, String>, private val dir: String) {
 
     private val maxKeyTokens = index.keys.maxOf { it.count { c -> c == ' ' } + 1 }
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "VelaClips").apply { isDaemon = true } }
@@ -72,6 +72,12 @@ class ClipVoice private constructor(private val context: Context, private val in
             if (file != null) {
                 out += file; keys += key; spoke = true; i += matched; continue
             }
+            // A number with no clip of its own ("12.3"): its whole part, then فاصلة and each digit.
+            number(t)?.let { parts ->
+                parts.forEach { out += it; keys += null }
+                spoke = true; i++
+                continue
+            }
             val prev = keys.lastOrNull()
             if (prev == null || prev !in PREPOSITIONS) return null
             out.removeAt(out.size - 1); keys.removeAt(keys.size - 1)
@@ -80,6 +86,16 @@ class ClipVoice private constructor(private val context: Context, private val in
         if (!spoke) return null
         while (out.isNotEmpty() && (out.last() == "" || out.last() == ".")) { out.removeAt(out.size - 1); keys.removeAt(keys.size - 1) }
         return out.takeIf { o -> o.any { it != "" && it != "." } }
+    }
+
+    private fun number(t: String): List<String>? {
+        val m = NUMBER.matchEntire(t) ?: return null
+        val whole = index[m.groupValues[1]] ?: return null
+        val frac = m.groupValues[2]
+        if (frac.isEmpty()) return listOf(whole)
+        val point = index["فاصلة"] ?: return null
+        val digits = frac.map { d -> index[if (d == '0') "صفر" else d.toString()] ?: return null }
+        return listOf(whole, point) + digits
     }
 
     private fun play(files: List<String>, gen: Int) {
@@ -114,7 +130,7 @@ class ClipVoice private constructor(private val context: Context, private val in
                     "" -> silence(170)
                     "." -> silence(330)
                     else -> {
-                        val pcm = context.assets.open("$DIR/$f").use { it.readBytes() }
+                        val pcm = context.assets.open("$dir/$f").use { it.readBytes() }
                         t.write(pcm, 0, pcm.size); written += pcm.size
                         if (n + 1 < files.size && files[n + 1] != "" && files[n + 1] != ".") silence(45)
                     }
@@ -163,26 +179,44 @@ class ClipVoice private constructor(private val context: Context, private val in
             return out
         }
 
-        @Volatile private var loaded: ClipVoice? = null
-        @Volatile private var tried = false
+        private val NUMBER = Regex("""(\d+)(?:\.(\d+))?""")
 
-        /** The clip voice when the app carries the clips, else null. */
+        /** The recorded voices the app can carry, by key: assets/voice_ar_<key>, or assets/voice_ar. */
+        val PACKS = listOf("alice", "daniel", "sana")
+        private val loaded = HashMap<String, ClipVoice?>()
+
+        /** The clip voice picked in Settings (`voice_clips_pack`), else the first one the app carries;
+         *  null when it carries none. */
         fun get(context: Context): ClipVoice? {
-            if (tried) return loaded
-            synchronized(this) {
-                if (tried) return loaded
-                tried = true
-                loaded = runCatching {
+            val want = context.getSharedPreferences("vela_settings", Context.MODE_PRIVATE)
+                .getString("voice_clips_pack", null)
+            val order = listOfNotNull(want) + PACKS + listOf("")
+            for (key in order) {
+                val v = load(context, key)
+                if (v != null) return v
+            }
+            return null
+        }
+
+        /** Stops whichever recorded voice is speaking. */
+        fun stopAll() = synchronized(loaded) { loaded.values.forEach { it?.stop() } }
+
+        /** Whether the app carries the recorded voice [key]. */
+        fun has(context: Context, key: String): Boolean = load(context, key) != null
+
+        private fun load(context: Context, key: String): ClipVoice? = synchronized(loaded) {
+            loaded.getOrPut(key) {
+                val dir = if (key.isEmpty()) DIR else "${DIR}_$key"
+                runCatching {
                     val idx = HashMap<String, String>()
-                    context.assets.open("$DIR/index.tsv").bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    context.assets.open("$dir/index.tsv").bufferedReader(Charsets.UTF_8).useLines { lines ->
                         lines.forEach { l ->
                             val tab = l.indexOf('\t')
                             if (tab > 0) idx[tokenize(l.substring(tab + 1)).joinToString(" ")] = l.substring(0, tab)
                         }
                     }
-                    if (idx.isEmpty()) null else ClipVoice(context.applicationContext, idx)
+                    if (idx.isEmpty()) null else ClipVoice(context.applicationContext, idx, dir)
                 }.getOrNull()
-                return loaded
             }
         }
     }

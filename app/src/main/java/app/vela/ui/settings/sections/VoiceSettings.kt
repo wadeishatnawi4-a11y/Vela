@@ -77,6 +77,42 @@ internal fun VoiceSettingsScreen(vm: MapViewModel, onBack: () -> Unit, openLibra
             )
         }
         Hint(stringResource(R.string.settings_voice_mode_hint))
+        // Hongqi: the recorded Arabic voices the app carries (core/voice/ClipVoice), offline. Picking
+        // one plays the test line in it; Off leaves Arabic guidance to the engine below.
+        val packs = remember {
+            listOf(
+                "alice" to R.string.settings_voice_recorded_alice,
+                "daniel" to R.string.settings_voice_recorded_daniel,
+                "sana" to R.string.settings_voice_recorded_sana,
+            ).filter { app.vela.core.voice.ClipVoice.has(context, it.first) }
+        }
+        if (packs.isNotEmpty()) {
+            val prefs = remember { context.getSharedPreferences("vela_settings", android.content.Context.MODE_PRIVATE) }
+            var clipsOn by remember { mutableStateOf(prefs.getBoolean("voice_clips", true)) }
+            var pack by remember { mutableStateOf(prefs.getString("voice_clips_pack", null) ?: packs.first().first) }
+            GroupDivider()
+            Text(
+                stringResource(R.string.settings_voice_recorded),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.settingsAnchor(stringResource(R.string.settings_voice_recorded)).padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
+            )
+            packs.forEach { (key, label) ->
+                SelectableRow(
+                    label = stringResource(label),
+                    selected = clipsOn && pack == key,
+                    onClick = {
+                        clipsOn = true; pack = key
+                        prefs.edit().putBoolean("voice_clips", true).putString("voice_clips_pack", key).apply()
+                        vm.testVoice()
+                    },
+                )
+            }
+            SelectableRow(
+                label = stringResource(R.string.settings_voice_recorded_off),
+                selected = !clipsOn,
+                onClick = { clipsOn = false; prefs.edit().putBoolean("voice_clips", false).apply() },
+            )
+        }
         // Nested under the master switch, like the speed-camera warning under its layer: it has
         // nothing to say while nothing is being spoken. It stays in the settings search index all
         // the same, so a search lands on this page with the switch that reveals it in view.
