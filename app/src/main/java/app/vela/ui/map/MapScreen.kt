@@ -6851,10 +6851,25 @@ private fun SpeedWidget(
                     }
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("$value", fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp, color = if (over) overColor else SheetPalette.ink(dark))
-                Text(unit, fontSize = 9.sp, color = SheetPalette.dim(dark), lineHeight = 10.sp)
-            }
+            SpeedDial(value = "$value", unit = unit, fraction = (speedDisp / if (imperial) 100f else 160f).coerceIn(0f, 1f), over = over, dark = dark)
+        }
+    }
+}
+
+/** The speed as a round dial: a 270 degree track with a Hongqi red arc for the share of the scale. */
+@Composable
+private fun SpeedDial(value: String, unit: String, fraction: Float, over: Boolean, dark: Boolean) {
+    val arc = if (over) Color(0xFFE8514A) else Color(0xFFD7192E)
+    val track = if (dark) Color(0x33FFFFFF) else Color(0x1F000000)
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(78.dp)) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawArc(track, startAngle = 135f, sweepAngle = 270f, useCenter = false, style = stroke)
+            if (fraction > 0f) drawArc(arc, startAngle = 135f, sweepAngle = 270f * fraction, useCenter = false, style = stroke)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, color = if (over) Color(0xFFE8514A) else SheetPalette.ink(dark))
+            Text(unit, fontSize = 10.sp, color = SheetPalette.dim(dark), lineHeight = 11.sp)
         }
     }
 }
