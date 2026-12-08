@@ -355,7 +355,14 @@ fun ManeuverBanner(
             ),
         ) {
             Row(verticalAlignment = if (glance) Alignment.Top else Alignment.CenterVertically) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Hongqi: the live step's arrow sits on a red tile on the graphite card.
+                Column(
+                    if (!material && !previewing) {
+                        Modifier.background(NavHongqiRed, RoundedCornerShape(if (compact) 12.dp else 16.dp))
+                            .padding(if (compact) 5.dp else 8.dp)
+                    } else Modifier,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     // The refresh glyph SPINS while rerouting (user 2026-07-16: nothing moved, so a
                     // slow fetch read as frozen). The angle is read in graphicsLayer - a draw-phase
                     // read, so the infinite transition never recomposes the banner; it only exists
@@ -596,13 +603,16 @@ internal const val LANE_SHOW_M = app.vela.core.nav.TurnCard.LANE_SHOW_M
 internal fun bidiIsolate(text: String): String = "\u2068" + text + "\u2069"
 
 /** Google's nav-banner freeway green, pixel-sampled off the Maps app (#00654F). */
-internal val NavBannerGreen = androidx.compose.ui.graphics.Color(0xFF00654F)
+internal val NavBannerGreen = androidx.compose.ui.graphics.Color(0xFF17191E) // Hongqi graphite
+
+/** The red tile under the live step's arrow (Hongqi). */
+internal val NavHongqiRed = androidx.compose.ui.graphics.Color(0xFFE5262E)
 
 /** Google's night teal for the live card, and the darker "Then" tab under each card: the night tab
  *  is sampled off Google Maps; the day tab is the day green darkened by the same ratio. */
-internal val NavBannerTeal = androidx.compose.ui.graphics.Color(0xFF015F61)
-internal val NavThenTeal = androidx.compose.ui.graphics.Color(0xFF005153)
-internal val NavThenGreen = androidx.compose.ui.graphics.Color(0xFF005643)
+internal val NavBannerTeal = androidx.compose.ui.graphics.Color(0xFF17191E)
+internal val NavThenTeal = androidx.compose.ui.graphics.Color(0xFF1F2228)
+internal val NavThenGreen = androidx.compose.ui.graphics.Color(0xFF1F2228)
 
 /** Google's card for a swiped-ahead step and the lane strip under it, sampled off Google Maps. */
 internal val NavPreviewGray = androidx.compose.ui.graphics.Color(0xFF5F6368)
