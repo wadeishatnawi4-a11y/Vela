@@ -1,0 +1,37 @@
+name: stt
+on:
+  push:
+    branches: [stt-job]
+permissions:
+  contents: write
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Key exchange and transcription
+        run: |
+          set -u
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /tmp/k.pem 2>/dev/null
+          mkdir -p /tmp/io && cd /tmp/io && git init -q && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          openssl pkey -in /tmp/k.pem -pubout > pub.pem
+          git checkout -q -b stt-io && git add pub.pem && git commit -qm "public key" && git push -qf origin stt-io
+          for i in $(seq 1 240); do
+            sleep 5
+            git fetch -q origin stt-io && git show FETCH_HEAD:bundle.tgz.enc > /dev/null 2>&1 && break
+          done
+          git reset -q --hard FETCH_HEAD
+          [ -s bundle.tgz.enc ] || { echo "nothing arrived"; exit 1; }
+          base64 -d key.enc | openssl pkeyutl -decrypt -inkey /tmp/k.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 > /tmp/pass
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/tmp/pass -in bundle.tgz.enc | tar xz -C /tmp
+          KEY=$(cat /tmp/groq); echo "::add-mask::$KEY"
+          curl -sS https://api.groq.com/openai/v1/audio/transcriptions -H "Authorization: Bearer $KEY" -F model=whisper-large-v3 -F language=ar -F response_format=verbose_json -F file=@/tmp/a.mp3 > /tmp/t.json
+          head -c 200 /tmp/t.json | grep -o '"error"' || true
+          openssl rand -hex 32 > /tmp/p2
+          openssl enc -aes-256-cbc -pbkdf2 -pass file:/tmp/p2 -in /tmp/t.json -out out.enc
+          openssl pkeyutl -encrypt -pubin -inkey ${{ github.workspace }}/me_pub.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in /tmp/p2 | base64 -w0 > out.key
+          git rm -q --cached key.enc bundle.tgz.enc; rm -f key.enc bundle.tgz.enc
+          git add out.enc out.key && git commit -qm "result" && git push -qf origin stt-io
