@@ -61,7 +61,7 @@ object AppLocale {
 
     fun init(context: Context) {
         language.value = prefs(context).getString(KEY, "ar") ?: "ar"
-        directions.value = prefs(context).getString(KEY_DIRECTIONS, "") ?: ""
+        directions.value = prefs(context).getString(KEY_DIRECTIONS, "ar") ?: "ar"
         apply()
     }
 
