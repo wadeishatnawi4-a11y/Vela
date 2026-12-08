@@ -119,7 +119,7 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.core.net.GoogleTransport.interceptor = app.vela.net.CronetTransport(http.cookieJar, app.vela.web.WebViewCookieJar())
         // Push the device class down to :core, which cannot read an :app holder (same seam as
         // CategoryFilter.enabled). Gates the ambient POI fan-out in GoogleMapsDataSource.
-        app.vela.core.data.LowRamMode.enabled = app.vela.ui.MemoryPressure.lowRam
+        app.vela.core.data.LowRamMode.enabled = true // Hongqi build: car head units run the light path
         app.vela.core.data.RouterTestHooks.openRouterDown = app.vela.ui.AppTune.localOn("openRouterDown")
         app.vela.offline.StorageLocation.init(this)
         app.vela.offline.RoadNameTileSource.install(this) // street names for LineNamer (issue #478)
