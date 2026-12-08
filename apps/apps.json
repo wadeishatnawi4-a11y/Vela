@@ -1,0 +1,20 @@
+{
+ "apps": [
+  {
+   "pkg": "io.ymusic.android.hongqi",
+   "name": "Hongqi Play",
+   "vn": "5.2",
+   "vc": 5200,
+   "url": "https://github.com/wadeishatnawi4-a11y/Vela/releases/download/hongqi-apps/Hongqi-Play.apk",
+   "sha256": "5f10ea20189b876b7bab54162bd8f4eb8dd3787a69f8702156d5af7693446c43"
+  },
+  {
+   "pkg": "app.vela.hongqi",
+   "name": "Hongqi Navi",
+   "vn": "5.2",
+   "vc": 600027,
+   "url": "https://github.com/wadeishatnawi4-a11y/Vela/releases/download/hongqi-apps/Hongqi-Navi.apk",
+   "sha256": "acc8996ffbafe1defd10dd0f18202abbfb787ecd1d3a48478642c6904c10c28c"
+  }
+ ]
+}

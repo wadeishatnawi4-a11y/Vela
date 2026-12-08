@@ -1,0 +1,31 @@
+name: hongqi-apps
+on:
+  push:
+    branches: [hongqi-apps-io]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Join the parts and check them against apps.json
+        run: |
+          set -euo pipefail
+          mkdir out
+          for a in Hongqi-Play Hongqi-Navi; do cat apps/$a.apk.part* > out/$a.apk; done
+          cp apps/apps.json out/
+          python3 - <<'PY'
+          import hashlib, json
+          for a in json.load(open('out/apps.json'))['apps']:
+              f = 'out/' + a['url'].rsplit('/', 1)[1]
+              h = hashlib.sha256(open(f, 'rb').read()).hexdigest()
+              assert h == a['sha256'], f + ' checksum'
+              print(f, 'ok')
+          PY
+      - name: Replace the hongqi-apps release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete hongqi-apps --repo "${{ github.repository }}" --yes --cleanup-tag || true
+          gh release create hongqi-apps out/Hongqi-Play.apk out/Hongqi-Navi.apk out/apps.json --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease --title "Hongqi apps for the OS" --notes "The newest Hongqi Play and Hongqi Navi, signed with the car key. Hongqi OS reads apps.json here and installs or updates both apps by itself."
