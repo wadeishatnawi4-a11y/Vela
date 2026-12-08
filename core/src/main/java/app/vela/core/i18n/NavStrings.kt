@@ -3099,6 +3099,134 @@ object ThNavStrings : NavStrings {
 
 /** Persian navigation prompts. Road and destination labels remain source data. A line with no
  *  Persian phrase takes the interface default, which leaves it out, never English's. */
+object ArNavStrings : NavStrings {
+    override val locale: Locale = Locale.forLanguageTag("ar-JO")
+    override fun toTrackStart(): String = "توجه إلى بداية المسار"
+    override fun backToTrack(): String = "ارجع إلى المسار"
+    override fun trackStarted(): String = "بدأ المسار."
+    override fun trackLeft(): String = "خرجت عن المسار."
+    override fun trackFollowing(): String = "أنت تتبع المسار."
+    private fun side(mod: String?): String = when (mod?.lowercase()) {
+        "left" -> "يساراً"
+        "slight left" -> "قليلاً إلى اليسار"
+        "sharp left" -> "بحدة إلى اليسار"
+        "right" -> "يميناً"
+        "slight right" -> "قليلاً إلى اليمين"
+        "sharp right" -> "بحدة إلى اليمين"
+        "straight" -> "إلى الأمام"
+        else -> ""
+    }
+    private fun lane(mod: String?): String = when (mod?.lowercase()) {
+        "left", "slight left", "sharp left" -> "اليسار"
+        "right", "slight right", "sharp right" -> "اليمين"
+        else -> ""
+    }
+    private fun exitOrdinal(number: Int): String = when (number) {
+        1 -> "المخرج الأول"
+        2 -> "المخرج الثاني"
+        3 -> "المخرج الثالث"
+        4 -> "المخرج الرابع"
+        5 -> "المخرج الخامس"
+        else -> "المخرج رقم " + number
+    }
+    override fun ferry(): String = "اعبر بالعبّارة"
+    override fun phrase(type: String, mod: String?, road: String?, dest: String?, exitNo: String?, rbExit: Int?): String {
+        val direction = side(mod)
+        val roadText = road?.takeIf { it.isNotBlank() }?.let { " إلى " + it }.orEmpty()
+        val destination = dest?.takeIf { it.isNotBlank() }?.let { " باتجاه " + it }.orEmpty()
+        val exit = exitNo?.let { " رقم " + it }.orEmpty()
+        return when (type) {
+            "depart" -> road?.takeIf { it.isNotBlank() }?.let { "انطلق على " + it } ?: "ابدأ المسار"
+            "arrive" -> "وصلت إلى وجهتك"
+            "turn", "end of road" -> if (direction.isNotBlank()) "انعطف " + direction + roadText else "تابع" + roadText
+            "continue", "new name" -> road?.takeIf { it.isNotBlank() }?.let { "تابع على " + it } ?: "تابع المسير"
+            "merge" -> road?.takeIf { it.isNotBlank() }?.let { "اندمج في " + it } ?: "اندمج في الطريق"
+            "on ramp" -> "ادخل المنحدر" + exit + destination
+            "off ramp" -> "اسلك المخرج" + exit + destination
+            "fork" -> when {
+                lane(mod).isNotBlank() && dest.isNullOrBlank() -> "عند التفرع، الزم " + lane(mod)
+                lane(mod).isNotBlank() -> "عند التفرع، الزم " + lane(mod) + " باتجاه " + dest
+                dest.isNullOrBlank() -> "عند التفرع، تابع"
+                else -> "عند التفرع، اتجه نحو " + dest
+            }
+            "roundabout", "rotary" -> "ادخل الدوّار" + (rbExit?.let { " واسلك " + exitOrdinal(it) }.orEmpty())
+            "roundabout turn" -> "اخرج من الدوّار" + roadText
+            "notification" -> road?.takeIf { it.isNotBlank() }?.let { "تابع على " + it } ?: "تابع المسير"
+            "exit roundabout", "exit rotary" -> "اخرج من الدوّار" + roadText
+            "uturn" -> "استدر للخلف" + roadText
+            else -> if (direction.isNotBlank()) "اتجه " + direction + roadText else "تابع" + roadText
+        }
+    }
+    override fun spokenDistance(meters: Double, imperial: Boolean): String {
+        fun tenth(x: Double) = String.format(Locale.US, "%.1f", x).trimEnd('0').trimEnd('.')
+        if (imperial) {
+            val feet = meters * 3.28084
+            if (feet < 800) return (if (feet < 100) maxOf(10, (feet / 10).roundToInt() * 10) else (feet / 50).roundToInt() * 50).toString() + " قدم"
+            return tenth(meters / 1609.34) + " ميل"
+        }
+        if (meters < 950) return ((meters / 10).roundToInt() * 10).toString() + " متر"
+        val km = meters / 1000.0
+        if (km < 1.05) return "كيلو متر"
+        if (km in 1.95..2.05) return "كيلو مترين"
+        return tenth(km) + " كيلو متر"
+    }
+    override fun inThen(distancePhrase: String, instruction: String): String = "بعد " + distancePhrase + "، " + instruction
+    override fun arrived(): String = "وصلت إلى وجهتك"
+    override fun destinationSide(left: Boolean): String = if (left) "وجهتك على اليسار" else "وجهتك على اليمين"
+    override fun destinationWillBe(left: Boolean?): String = when (left) {
+        true -> "ستكون وجهتك على اليسار"
+        false -> "ستكون وجهتك على اليمين"
+        null -> "وجهتك أمامك"
+    }
+    override fun startNav(firstInstruction: String): String = "بدأ التوجيه. " + firstInstruction
+    override fun reachedStop(label: String): String = if (label.isBlank()) "وصلت إلى التوقف" else "وصلت إلى " + label
+    override fun stopAhead(label: String, left: Boolean?): String {
+        val name = label.ifBlank { "التوقف" }
+        return when (left) {
+            true -> name + " سيكون على اليسار"
+            false -> name + " سيكون على اليمين"
+            null -> name + " أمامك"
+        }
+    }
+    override fun thenStop(instruction: String, label: String, left: Boolean?): String = instruction + "، ثم " + stopAhead(label, left)
+    override fun intoLot(turnLeft: Boolean): String = if (turnLeft) "انعطف يساراً إلى الموقف" else "انعطف يميناً إلى الموقف"
+    override fun intoLotThen(turnLeft: Boolean, label: String, left: Boolean?): String = intoLot(turnLeft) + "، ثم " + stopAhead(label, left)
+    override fun fasterRoute(firstInstruction: String): String = "تم اختيار طريق أسرع. " + firstInstruction
+    override fun fasterRouteAvailable(minutes: Int): String = "يوجد طريق أسرع يوفّر حوالي " + minutes + " دقيقة"
+    override fun rerouting(): String = "جارٍ إعادة حساب المسار"
+    override fun stopsNotIncluded(): String = "تعذّر إضافة التوقفات إلى هذا المسار. سأحاول مرة أخرى."
+    override fun leftYourRoute(): String = "خرجت عن المسار. سنتبع طريقاً أسرع."
+    override fun destinationAhead(): String = "وجهتك أمامك"
+    override fun voiceTest(): String = "التوجيه الصوتي يعمل. بعد أربعمئة متر، انعطف يميناً."
+    override fun useLanes(side: LaneSide, count: Int): String {
+        val direction = when (side) { LaneSide.LEFT -> "اليسرى"; LaneSide.RIGHT -> "اليمنى"; LaneSide.CENTER -> "الوسطى" }
+        return if (count > 1) "استخدم المسارب " + direction else "استخدم المسرب " + direction
+    }
+    override fun passLights(count: Int): String =
+        if (count <= 1) "تجاوز الإشارة الضوئية"
+        else "تجاوز $count إشارات ضوئية"
+
+    override fun lightThen(lead: String, instruction: String): String =
+        if (lead.isBlank()) instruction else "$lead، ثم $instruction"
+
+    override fun thenNext(instruction: String, next: String): String = "$instruction، ثم $next"
+    override fun atLight(instruction: String): String? = "عند الإشارة، $instruction"
+    override fun atStop(instruction: String): String? = "عند إشارة التوقف، $instruction"
+    override fun atNextStop(instruction: String): String? = "عند إشارة التوقف التالية، $instruction"
+
+    override fun spokenSign(instruction: String): String = instruction
+    override fun repeatShort(instruction: String): String = instruction
+    override fun repeatWithRoute(instruction: String): String = instruction
+    override fun signParts(instruction: String): List<String> = emptyList()
+    override fun stayOn(instruction: String, route: String): String? = null
+
+    override fun useLanesToDo(side: LaneSide, count: Int, instruction: String): String =
+        useLanes(side, count) + ". " + instruction
+
+    override fun expandForSpeech(text: String): String = text
+
+}
+
 object FaNavStrings : NavStrings {
     override val locale: Locale = Locale.forLanguageTag("fa-IR")
     override fun toTrackStart(): String = "به ابتدای مسیر بروید"
@@ -3272,6 +3400,7 @@ object NavStringsRegistry {
         "th" -> ThNavStrings
         "he", "iw" -> HeNavStrings // JDK 17+ normalizes the old code "iw" → "he"; accept both
         "fa" -> FaNavStrings
+        "ar" -> ArNavStrings
         else -> EnNavStrings
     }
 }
