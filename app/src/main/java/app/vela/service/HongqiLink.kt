@@ -2,33 +2,72 @@ package app.vela.service
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import app.vela.core.model.Route
 import app.vela.core.nav.NavSession
+import app.vela.core.nav.RouteProjection
 
 /**
- * Hongqi build: the drive's next turn for Hongqi OS, which shows it in its map window. An explicit
- * broadcast to the system app (`com.arabicar.voice`), sent when the turn card changes and once
- * more, with `on` false, when the drive ends. Nothing is sent when that app is not installed.
+ * Hongqi build: the drive for Hongqi OS, which shows it in its map window. An explicit broadcast to
+ * the system app (`com.arabicar.voice`) at most once a second while driving: the next turn, where
+ * the arrow is on the route and which way it points, and the road still ahead as a line of at most
+ * [MAX_POINTS] points. One more, with `on` false, goes out when the drive ends. Nothing is sent
+ * when that app is not installed.
  */
 internal object HongqiLink {
     private const val ACTION = "com.arabicar.voice.NAV"
     private const val TARGET = "com.arabicar.voice"
+    private const val MAX_POINTS = 400
+    private const val EVERY_MS = 1000L
+
+    private var lastAt = 0L
+    private var route: Route? = null
+    private var cum = DoubleArray(0)
 
     fun send(c: Context, s: NavSession.State) {
-        val m = s.route?.maneuvers?.getOrNull(s.nav.stepIndex)
+        val now = SystemClock.elapsedRealtime()
+        val on = s.navigating && !s.arrived
+        if (on && now - lastAt < EVERY_MS) return
+        lastAt = now
+        val r = s.route
+        val m = r?.maneuvers?.getOrNull(s.nav.stepIndex)
         val i = Intent(ACTION).setPackage(TARGET)
-            .putExtra("on", s.navigating && !s.arrived)
+            .putExtra("on", on)
             .putExtra("arrived", s.arrived)
             .putExtra("type", NavNotifText.glyph(s)?.name ?: "")
-            .putExtra("dist", s.nav.distanceToNextManeuver.toDouble())
+            .putExtra("dist", s.nav.distanceToNextManeuver)
             .putExtra("text", m?.instruction.orEmpty())
             .putExtra("road", m?.road.orEmpty())
             .putExtra("exit", m?.roundaboutExit ?: 0)
             .putExtra("eta", s.remainingDuration)
             .putExtra("left", s.remainingDistance)
+        if (on && r != null && r.polyline.size >= 2) {
+            if (r !== route) { route = r; cum = RouteProjection.cumulative(r.polyline) }
+            val poly = r.polyline
+            val at = s.nav.traveledM.coerceIn(0.0, cum.last())
+            val here = RouteProjection.pointAt(poly, cum, at)
+            i.putExtra("lat", here.lat).putExtra("lng", here.lng)
+                .putExtra("brg", RouteProjection.bearingAt(poly, cum, at))
+                .putExtra("path", ahead(poly, RouteProjection.segmentEnd(cum, at), here.lat, here.lng))
+        }
         runCatching { c.sendBroadcast(i) }
     }
 
     fun off(c: Context) {
+        route = null
         runCatching { c.sendBroadcast(Intent(ACTION).setPackage(TARGET).putExtra("on", false)) }
+    }
+
+    /** "lat,lng;lat,lng;…" from the arrow to the end, thinned to [MAX_POINTS]. */
+    private fun ahead(poly: List<app.vela.core.model.LatLng>, from: Int, lat: Double, lng: Double): String {
+        val n = poly.size - from
+        val step = maxOf(1, (n + MAX_POINTS - 1) / MAX_POINTS)
+        val sb = StringBuilder(n / step * 22 + 24)
+        fun add(a: Double, b: Double) { if (sb.isNotEmpty()) sb.append(';'); sb.append(String.format(java.util.Locale.US, "%.5f,%.5f", a, b)) }
+        add(lat, lng)
+        var k = from
+        while (k < poly.size - 1) { add(poly[k].lat, poly[k].lng); k += step }
+        add(poly.last().lat, poly.last().lng)
+        return sb.toString()
     }
 }
