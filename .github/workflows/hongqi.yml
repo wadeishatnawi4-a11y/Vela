@@ -134,10 +134,17 @@ jobs:
           GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
           GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE }}
           EDGE_VOICE: ${{ vars.EDGE_VOICE }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
-          python3 -m pip install --quiet edge-tts
-          python3 tools/hongqi/make_voice_ar.py app/src/main/assets/voice_ar
+          # The pack recorded by voice-clips.yml when there is one, else record with Edge here.
+          if gh release download voice-ar -p voice_ar.zip --repo "${{ github.repository }}" -D /tmp/va 2>/dev/null; then
+            mkdir -p app/src/main/assets && unzip -q -o /tmp/va/voice_ar.zip -d app/src/main/assets
+            echo "voice_ar from the voice-ar release: $(cat app/src/main/assets/voice_ar/voice.txt)"
+          else
+            command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
+            python3 -m pip install --quiet edge-tts
+            python3 tools/hongqi/make_voice_ar.py app/src/main/assets/voice_ar
+          fi
 
       - name: Build release APK
         env:

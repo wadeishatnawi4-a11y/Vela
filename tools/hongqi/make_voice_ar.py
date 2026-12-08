@@ -5,8 +5,13 @@ Every fixed piece that ArNavStrings (core/i18n/NavStrings.kt) puts in a spoken l
 clip: 16 kHz mono 16-bit PCM, silence trimmed, in <out>/NNNN.pcm, listed in <out>/index.tsv as
 "file<TAB>text". Keep the phrase list in step with ArNavStrings.
 
-Voice: Google Cloud Text-to-Speech when GOOGLE_TTS_KEY is set (voice GOOGLE_TTS_VOICE), else
-Microsoft Edge read-aloud (voice EDGE_VOICE, needs the edge-tts package). Needs ffmpeg.
+Voice, by VOICE_ENGINE:
+  chatterbox  Resemble AI's Chatterbox Multilingual (MIT, open source), run here on the CPU.
+              Optional CHATTERBOX_REF: a short WAV whose voice it takes.
+  elevenlabs  ElevenLabs (ELEVENLABS_API_KEY, voice ELEVENLABS_VOICE).
+  google      Google Cloud Text-to-Speech (GOOGLE_TTS_KEY, voice GOOGLE_TTS_VOICE).
+  edge        Microsoft Edge read-aloud (EDGE_VOICE), the default.
+Unset: google when GOOGLE_TTS_KEY is set, else edge. Needs ffmpeg.
 
 usage: make_voice_ar.py <out dir>
 """
@@ -87,9 +92,10 @@ def phrases():
     return out
 
 
-def to_pcm(src, dst):
+def to_pcm(src, dst, raw_rate=None):
+    pre = ["-f", "s16le", "-ar", str(raw_rate), "-ac", "1"] if raw_rate else []
     subprocess.run([
-        "ffmpeg", "-loglevel", "error", "-y", "-i", src,
+        "ffmpeg", "-loglevel", "error", "-y", *pre, "-i", src,
         "-af", "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.02,"
                "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.04,areverse",
         "-ac", "1", "-ar", "16000", "-f", "s16le", dst], check=True)
@@ -108,6 +114,41 @@ def google(text, dst, key, voice):
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
         f.write(audio); tmp = f.name
     to_pcm(tmp, dst); os.unlink(tmp)
+
+
+def elevenlabs(text, dst, key, voice):
+    body = json.dumps({"text": text, "model_id": "eleven_multilingual_v2",
+                       "voice_settings": {"stability": 0.55, "similarity_boost": 0.8}}).encode()
+    url = "https://api.elevenlabs.io/v1/text-to-speech/%s?output_format=pcm_16000" % voice
+    req = urllib.request.Request(url, body, {"Content-Type": "application/json", "xi-api-key": key})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        audio = r.read()
+    with tempfile.NamedTemporaryFile(suffix=".raw", delete=False) as f:
+        f.write(audio); tmp = f.name
+    to_pcm(tmp, dst, raw_rate=16000); os.unlink(tmp)
+
+
+def chatterbox_all(items):
+    import torch
+    import torchaudio
+    from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+    torch.set_num_threads(os.cpu_count() or 4)
+    model = ChatterboxMultilingualTTS.from_pretrained(device="cpu")
+    ref = os.environ.get("CHATTERBOX_REF", "").strip() or None
+    for n, (t, d) in enumerate(items):
+        for attempt in range(3):
+            try:
+                wav = model.generate(t, language_id="ar", audio_prompt_path=ref if n == 0 else None,
+                                     exaggeration=0.4, cfg_weight=0.5)
+                tmp = d + ".wav"
+                torchaudio.save(tmp, wav, model.sr)
+                to_pcm(tmp, d); os.unlink(tmp)
+                break
+            except Exception:  # noqa: BLE001
+                if attempt == 2:
+                    raise
+        if n % 25 == 0:
+            print("chatterbox %d/%d" % (n, len(items)), flush=True)
 
 
 async def edge_all(items, voice):
@@ -134,8 +175,18 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     items = [(t, os.path.join(OUT, "%04d.pcm" % i)) for i, t in enumerate(phrases())]
     key = os.environ.get("GOOGLE_TTS_KEY", "").strip()
+    engine = os.environ.get("VOICE_ENGINE", "").strip().lower() or ("google" if key else "edge")
     used = None
-    if key:
+    if engine == "chatterbox":
+        chatterbox_all(items)
+        used = "chatterbox multilingual"
+    elif engine == "elevenlabs":
+        ekey = os.environ["ELEVENLABS_API_KEY"].strip()
+        voice = os.environ.get("ELEVENLABS_VOICE", "").strip() or "21m00Tcm4TlvDq8ikWAM"
+        for t, d in items:
+            elevenlabs(t, d, ekey, voice)
+        used = "elevenlabs " + voice
+    elif engine == "google" and key:
         voice = os.environ.get("GOOGLE_TTS_VOICE", "").strip() or "ar-XA-Wavenet-D"
         try:
             for t, d in items:
@@ -151,6 +202,8 @@ def main():
         for t, d in items:
             f.write("%s\t%s\n" % (os.path.basename(d), t))
     total = sum(os.path.getsize(d) for _, d in items)
+    with open(os.path.join(OUT, "voice.txt"), "w") as f:
+        f.write(used + "\n")
     print("voice_ar: %d clips, %.1f MB, %s" % (len(items), total / 1e6, used))
 
 

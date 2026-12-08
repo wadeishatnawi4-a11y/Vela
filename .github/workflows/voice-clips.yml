@@ -1,0 +1,57 @@
+name: voice-clips
+
+# Records the Arabic guidance clips once (tools/hongqi/make_voice_ar.py) and keeps them as the
+# release "voice-ar", which the hongqi build packs into the app. A push to the voice-clips branch
+# starts it; the engine is the repository variable VOICE_ENGINE (default chatterbox).
+
+on:
+  push:
+    branches: [ voice-clips ]
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: chatterbox, elevenlabs, google or edge
+        default: chatterbox
+
+permissions:
+  contents: write
+
+concurrency:
+  group: voice-clips
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the voice tools
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
+          python3 -m pip install --quiet edge-tts
+          E="${{ inputs.engine || vars.VOICE_ENGINE || 'chatterbox' }}"
+          if [ "$E" = chatterbox ]; then
+            python3 -m pip install --quiet torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+            python3 -m pip install --quiet chatterbox-tts
+          fi
+          echo "VOICE_ENGINE=$E" >> "$GITHUB_ENV"
+      - name: Record the clips
+        env:
+          GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+          GOOGLE_TTS_VOICE: ${{ vars.GOOGLE_TTS_VOICE }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE: ${{ vars.ELEVENLABS_VOICE }}
+          EDGE_VOICE: ${{ vars.EDGE_VOICE }}
+        run: |
+          python3 tools/hongqi/make_voice_ar.py out/voice_ar
+          (cd out && zip -qr ../voice_ar.zip voice_ar)
+          cat out/voice_ar/voice.txt
+      - name: Keep them as the voice-ar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view voice-ar --repo "${{ github.repository }}" >/dev/null 2>&1 ||
+            gh release create voice-ar --repo "${{ github.repository }}" --prerelease --title "Arabic guidance clips" --notes "Recorded by voice-clips.yml."
+          gh release upload voice-ar voice_ar.zip --clobber --repo "${{ github.repository }}"
+          gh release edit voice-ar --repo "${{ github.repository }}" --notes "Recorded by voice-clips.yml with $(cat out/voice_ar/voice.txt)."
