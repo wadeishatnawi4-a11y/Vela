@@ -11885,7 +11885,7 @@ internal fun navPuckBitmap(
     // The bright-navy disc - no white ring this time (user call). #1a46e5 = a vivid, deep blue.
     // The "white disc" style (issue #344) inverts it: white disc, blue chevron, plus a hairline
     // gray ring so the disc still has an edge over a light map.
-    val blue = android.graphics.Color.parseColor("#1a46e5")
+    val blue = android.graphics.Color.parseColor("#E5262E") // Hongqi: the nav arrow is red
     canvas.drawCircle(
         cx, cy, r,
         Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (whiteDisc) android.graphics.Color.WHITE else blue },
