@@ -18,11 +18,13 @@ jobs:
     steps:
       - name: Install
         run: |
+          exec > >(tee -a "$RUNNER_TEMP/sample-log.txt") 2>&1
           command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
           python3 -m pip install --quiet torch torchaudio --index-url https://download.pytorch.org/whl/cpu
           python3 -m pip install --quiet chatterbox-tts
       - name: Record three lines
         run: |
+          exec > >(tee -a "$RUNNER_TEMP/sample-log.txt") 2>&1
           cat > s.py <<'EOF'
           import os, torch, torchaudio
           from chatterbox.mtl_tts import ChatterboxMultilingualTTS
@@ -42,3 +44,12 @@ jobs:
           gh release view voice-sample --repo "${{ github.repository }}" >/dev/null 2>&1 ||
             gh release create voice-sample --repo "${{ github.repository }}" --prerelease --title "Voice sample" --notes "voice-sample.yml"
           gh release upload voice-sample chatterbox-sample.mp3 --clobber --repo "${{ github.repository }}"
+      - name: Keep the log when it fails
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view voice-sample --repo "${{ github.repository }}" >/dev/null 2>&1 ||
+            gh release create voice-sample --repo "${{ github.repository }}" --prerelease --title "Voice sample" --notes "voice-sample.yml"
+          tail -c 60000 "$RUNNER_TEMP/sample-log.txt" > sample-log.txt || echo "no log" > sample-log.txt
+          gh release upload voice-sample sample-log.txt --clobber --repo "${{ github.repository }}"
