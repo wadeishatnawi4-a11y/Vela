@@ -4,9 +4,9 @@
    "pkg": "io.ymusic.android.hongqi",
    "name": "Hongqi Play",
    "vn": "5.2",
-   "vc": 5200,
+   "vc": 5201,
    "url": "https://github.com/wadeishatnawi4-a11y/Vela/releases/download/hongqi-apps/Hongqi-Play.apk",
-   "sha256": "5f10ea20189b876b7bab54162bd8f4eb8dd3787a69f8702156d5af7693446c43"
+   "sha256": "d784af3a7b5ffa59634672e5275ca774f6fe21466424289ec8986046d3393957"
   },
   {
    "pkg": "app.vela.hongqi",
