@@ -19,6 +19,7 @@ import app.vela.core.nav.RouteProjection
 internal object HongqiLink {
     private const val ACTION = "com.arabicar.voice.NAV"
     private const val TARGET = "com.arabicar.voice"
+    private const val LOOK = "app.vela.hongqi.LOOK"
     private const val MAX_POINTS = 400
     private const val EVERY_MS = 1000L
 
@@ -29,7 +30,21 @@ internal object HongqiLink {
     private var route: Route? = null
     private var cum = DoubleArray(0)
 
+    private var lookReceiver: android.content.BroadcastReceiver? = null
+
+    /** Hongqi OS says whether its screen is light or dark, so the map it shows matches it. */
+    private fun listen(c: Context) {
+        if (lookReceiver != null) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, i: Intent?) {
+                if (i != null && i.hasExtra("dark")) HongqiMapFeed.osDark = i.getBooleanExtra("dark", true)
+            }
+        }
+        runCatching { androidx.core.content.ContextCompat.registerReceiver(c.applicationContext, r, android.content.IntentFilter(LOOK), androidx.core.content.ContextCompat.RECEIVER_EXPORTED) }.onSuccess { lookReceiver = r }
+    }
+
     fun send(c: Context, s: NavSession.State, session: NavSession? = null) {
+        listen(c)
         val now = SystemClock.elapsedRealtime()
         val on = s.navigating && !s.arrived
         if (on && now - lastAt < EVERY_MS) return

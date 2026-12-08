@@ -69,7 +69,11 @@ internal object HongqiMapFeed {
         main.post { runCatching { snap?.cancel() }; snap = null; busy = false; themedNight = null; route = null }
     }
 
+    /** The look Hongqi OS asked for (its theme), or null to follow Vela's own map setting. */
+    @Volatile var osDark: Boolean? = null
+
     private fun night(c: Context): Boolean {
+        osDark?.let { return it }
         val look = app.vela.ui.MapLook.style.value
         if (!look.painted) return look.darkLook
         val t = app.vela.ui.theme.AppTheme
@@ -135,7 +139,13 @@ internal object HongqiMapFeed {
         s.setCameraPosition(cam)
         s.start({ result ->
             busy = false
-            if (themedNight == null) { theme(c, s); start(c, st, here, brg, kmh, send); return@start }
+            // A new start from inside this callback throws ("already started") and the library
+            // clears the callback after it returns: the next frame goes out on a later turn.
+            if (themedNight == null) {
+                runCatching { theme(c, s) }
+                main.post { runCatching { start(c, st, here, brg, kmh, send) }.onFailure { busy = false } }
+                return@start
+            }
             val bmp = runCatching { draw(result, st, here, clip) }.getOrNull() ?: return@start
             io.execute {
                 runCatching {
