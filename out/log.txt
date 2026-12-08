@@ -1,0 +1,26 @@
+01 200 387910
+02 200 318790
+03 200 291910
+04 200 353350
+05 200 422470
+06 200 276550
+07 200 288070
+08 200 238150
+09 200 372550
+10 200 207430
+11 429 383
+{"error":{"message":"Rate limit reached for model `canopylabs/orpheus-arabic-saudi` in organization `org_01m7qn2v6xemtsjw1ehym87seh` service tier `on_demand` on requests per minute (RPM): Limit 10, Used 10, Requested 1. Please try again in 6s. Need more tokens? Upgrade to Dev Tier today at https://c
+11 200 322630
+12 200 426310
+13 200 341830
+14 200 418630
+15 429 383
+{"error":{"message":"Rate limit reached for model `canopylabs/orpheus-arabic-saudi` in organization `org_01m7qn2v6xemtsjw1ehym87seh` service tier `on_demand` on requests per minute (RPM): Limit 10, Used 10, Requested 1. Please try again in 6s. Need more tokens? Upgrade to Dev Tier today at https://c
+15 200 180550
+16 200 349510
+17 200 395590
+18 200 238150
+19 429 383
+{"error":{"message":"Rate limit reached for model `canopylabs/orpheus-arabic-saudi` in organization `org_01m7qn2v6xemtsjw1ehym87seh` service tier `on_demand` on requests per minute (RPM): Limit 10, Used 10, Requested 1. Please try again in 6s. Need more tokens? Upgrade to Dev Tier today at https://c
+19 200 276550
+20 200 169030
