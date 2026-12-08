@@ -1,0 +1,53 @@
+name: promo-voice
+on:
+  push:
+    branches: [promo-voice]
+permissions:
+  contents: write
+jobs:
+  speak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Key exchange and speech
+        run: |
+          set -u
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /tmp/k.pem 2>/dev/null
+          mkdir -p /tmp/io && cd /tmp/io && git init -q && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          openssl pkey -in /tmp/k.pem -pubout > pub.pem
+          git checkout -q -b promo-voice-io && git add pub.pem && git commit -qm "public key" && git push -qf origin promo-voice-io
+          for i in $(seq 1 120); do
+            sleep 5
+            if git fetch -q origin promo-voice-io && git show FETCH_HEAD:key.enc > /tmp/key.enc 2>/dev/null; then break; fi
+          done
+          [ -s /tmp/key.enc ] || { echo "no key arrived"; exit 1; }
+          KEY=$(base64 -d /tmp/key.enc | openssl pkeyutl -decrypt -inkey /tmp/k.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256)
+          echo "::add-mask::$KEY"
+          git reset -q --hard FETCH_HEAD
+          mkdir -p out
+          python3 - "$KEY" <<'PY'
+          import json, sys, urllib.request, time
+          key = sys.argv[1]
+          lines = json.load(open('${{ github.workspace }}/lines.json'))
+          log = []
+          for name, text in lines:
+              body = json.dumps({"model": "canopylabs/orpheus-arabic-saudi", "voice": "abdullah", "input": text, "response_format": "wav"}).encode()
+              for attempt in range(4):
+                  req = urllib.request.Request("https://api.groq.com/openai/v1/audio/speech", data=body, headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+                  try:
+                      data = urllib.request.urlopen(req, timeout=90).read()
+                      open("out/%s.wav" % name, "wb").write(data); log.append("%s ok %d" % (name, len(data))); break
+                  except urllib.error.HTTPError as e:
+                      msg = e.read().decode("utf-8", "replace")[:300]; log.append("%s http %d %s" % (name, e.code, msg))
+                      if e.code == 429: time.sleep(20)
+                      else: break
+                  except Exception as e:
+                      log.append("%s err %s" % (name, e)); time.sleep(3)
+          open("out/log.txt", "w").write("\n".join(log))
+          PY
+          git rm -q --cached key.enc 2>/dev/null; rm -f key.enc
+          git add out && git commit -qm "voice" && git push -qf origin promo-voice-io
