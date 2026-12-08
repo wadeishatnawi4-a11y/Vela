@@ -136,7 +136,7 @@ jobs:
           VELA_KEY_ALIAS: ${{ secrets.VELA_KEY_ALIAS }}
         run: >
           ./gradlew :app:assembleRelease --no-daemon
-          -PappVersionName=${{ steps.ver.outputs.name }}
+          -PappVersionName=3.0
           -PappVersionCode=${{ steps.ver.outputs.code }}
           -PmaptilerKey=${{ secrets.MAPTILER_KEY }}
           ${{ vars.ABI_SPLITS == 'true' && '-PabiSplits' || '' }}
