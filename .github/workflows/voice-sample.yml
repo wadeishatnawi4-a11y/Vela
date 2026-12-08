@@ -1,0 +1,44 @@
+name: voice-sample
+
+# A short sample of the open-source Chatterbox Arabic voice, kept as the release "voice-sample",
+# to hear before recording the whole clip set (voice-clips.yml). A push to voice-sample starts it.
+
+on:
+  push:
+    branches: [ voice-sample ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Install
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
+          python3 -m pip install --quiet torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          python3 -m pip install --quiet chatterbox-tts
+      - name: Record three lines
+        run: |
+          cat > s.py <<'EOF'
+          import os, torch, torchaudio
+          from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+          torch.set_num_threads(os.cpu_count() or 4)
+          m = ChatterboxMultilingualTTS.from_pretrained(device="cpu")
+          lines = ["بعد ثلاثمئة متر، انعطف يميناً", "ادخل الدوّار واسلك المخرج الثاني", "وصلت إلى وجهتك"]
+          for i, t in enumerate(lines):
+              w = m.generate(t, language_id="ar", exaggeration=0.4, cfg_weight=0.5)
+              torchaudio.save("l%d.wav" % i, w, m.sr)
+          EOF
+          python3 s.py
+          ffmpeg -loglevel error -y -i l0.wav -i l1.wav -i l2.wav -filter_complex "[0][1][2]concat=n=3:v=0:a=1,apad=pad_dur=0.3" -b:a 96k chatterbox-sample.mp3
+      - name: Keep it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view voice-sample --repo "${{ github.repository }}" >/dev/null 2>&1 ||
+            gh release create voice-sample --repo "${{ github.repository }}" --prerelease --title "Voice sample" --notes "voice-sample.yml"
+          gh release upload voice-sample chatterbox-sample.mp3 --clobber --repo "${{ github.repository }}"
