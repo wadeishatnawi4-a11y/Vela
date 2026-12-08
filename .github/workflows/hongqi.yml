@@ -156,7 +156,7 @@ jobs:
           VELA_KEY_ALIAS: ${{ secrets.VELA_KEY_ALIAS }}
         run: >
           ./gradlew :app:assembleRelease --no-daemon
-          -PappVersionName=5.1
+          -PappVersionName=5.2
           -PappId=app.vela.hongqi
           -PappVersionCode=${{ steps.ver.outputs.code }}
           -PmaptilerKey=${{ secrets.MAPTILER_KEY }}
