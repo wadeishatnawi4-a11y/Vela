@@ -137,6 +137,7 @@ jobs:
         run: >
           ./gradlew :app:assembleRelease --no-daemon
           -PappVersionName=3.0
+          -PappId=app.vela.hongqi
           -PappVersionCode=${{ steps.ver.outputs.code }}
           -PmaptilerKey=${{ secrets.MAPTILER_KEY }}
           ${{ vars.ABI_SPLITS == 'true' && '-PabiSplits' || '' }}
