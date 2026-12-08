@@ -177,7 +177,7 @@ class NavigationService : Service() {
         mode = NavServiceMode.next(was, car, s.navigating, s.arrived)
         when (mode) {
             NavServiceMode.OFF -> if (foreground) teardown()
-            NavServiceMode.ARRIVED -> { HongqiLink.send(this, s); if (foreground) arrive() }
+            NavServiceMode.ARRIVED -> { HongqiLink.send(this, s, navSession); if (foreground) arrive() }
             NavServiceMode.CAR -> if (was != NavServiceMode.CAR) {
                 runCatching { notificationManager().notify(NOTIF_ID, carNotification()) }
             }
@@ -185,7 +185,7 @@ class NavigationService : Service() {
             // each post rebuilt the glyph and puck bitmaps and made the system redraw the row, the
             // lock-screen live update and the status chip.
             NavServiceMode.DRIVE -> {
-                HongqiLink.send(this, s)
+                HongqiLink.send(this, s, navSession)
                 val key = notifKey(s)
                 if (was != NavServiceMode.DRIVE || key != lastNotifKey) {
                     lastNotifKey = key

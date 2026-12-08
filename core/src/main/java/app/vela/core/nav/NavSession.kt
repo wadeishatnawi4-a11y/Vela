@@ -165,6 +165,10 @@ class NavSession @Inject constructor(
      *  route, and auto-resume needs somewhere to measure from. */
     @Volatile private var lastLoc: LatLng? = null
     @Volatile private var lastBearing: Double? = null
+    /** The last fix and its course, for a screen that draws the car outside the app (the Hongqi
+     *  build's map window). */
+    val lastFix: LatLng? get() = lastLoc
+    val lastCourse: Double? get() = lastBearing
     /** The last fix that was the phone's own position and good enough to fetch from, and when. */
     @Volatile private var lastTrustedFix: LatLng? = null
     @Volatile private var lastTrustedFixMs = 0L

@@ -3,7 +3,9 @@ package app.vela.service
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import app.vela.core.model.LatLng
 import app.vela.core.model.Route
+import app.vela.core.model.distanceTo
 import app.vela.core.nav.NavSession
 import app.vela.core.nav.RouteProjection
 
@@ -21,10 +23,13 @@ internal object HongqiLink {
     private const val EVERY_MS = 1000L
 
     private var lastAt = 0L
+    private var speedFrom: LatLng? = null
+    private var speedAt = 0L
+    private var kmh = 0.0
     private var route: Route? = null
     private var cum = DoubleArray(0)
 
-    fun send(c: Context, s: NavSession.State) {
+    fun send(c: Context, s: NavSession.State, session: NavSession? = null) {
         val now = SystemClock.elapsedRealtime()
         val on = s.navigating && !s.arrived
         if (on && now - lastAt < EVERY_MS) return
@@ -45,16 +50,24 @@ internal object HongqiLink {
             if (r !== route) { route = r; cum = RouteProjection.cumulative(r.polyline) }
             val poly = r.polyline
             val at = s.nav.traveledM.coerceIn(0.0, cum.last())
-            val here = RouteProjection.pointAt(poly, cum, at)
-            i.putExtra("lat", here.lat).putExtra("lng", here.lng)
-                .putExtra("brg", RouteProjection.bearingAt(poly, cum, at))
-                .putExtra("path", ahead(poly, RouteProjection.segmentEnd(cum, at), here.lat, here.lng))
+            val onLine = RouteProjection.pointAt(poly, cum, at)
+            val here = session?.lastFix ?: onLine
+            val brg = session?.lastCourse ?: RouteProjection.bearingAt(poly, cum, at)
+            speedFrom?.let { from -> val dt = (now - speedAt) / 1000.0; if (dt in 0.5..10.0) kmh = kmh * 0.5 + from.distanceTo(here) / dt * 3.6 * 0.5 }
+            speedFrom = here; speedAt = now
+            i.putExtra("lat", here.lat).putExtra("lng", here.lng).putExtra("brg", brg)
+                .putExtra("path", ahead(poly, RouteProjection.segmentEnd(cum, at), onLine.lat, onLine.lng))
+            HongqiMapFeed.frame(c, s, here, brg, kmh) { jpeg ->
+                runCatching { c.sendBroadcast(Intent(ACTION).setPackage(TARGET).putExtra("on", true).putExtra("img", jpeg)) }
+            }
         }
         runCatching { c.sendBroadcast(i) }
+        if (!on) HongqiMapFeed.stop()
     }
 
     fun off(c: Context) {
         route = null
+        HongqiMapFeed.stop()
         runCatching { c.sendBroadcast(Intent(ACTION).setPackage(TARGET).putExtra("on", false)) }
     }
 
