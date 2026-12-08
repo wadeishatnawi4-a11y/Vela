@@ -177,7 +177,7 @@ class NavigationService : Service() {
         mode = NavServiceMode.next(was, car, s.navigating, s.arrived)
         when (mode) {
             NavServiceMode.OFF -> if (foreground) teardown()
-            NavServiceMode.ARRIVED -> if (foreground) arrive()
+            NavServiceMode.ARRIVED -> { HongqiLink.send(this, s); if (foreground) arrive() }
             NavServiceMode.CAR -> if (was != NavServiceMode.CAR) {
                 runCatching { notificationManager().notify(NOTIF_ID, carNotification()) }
             }
@@ -189,6 +189,7 @@ class NavigationService : Service() {
                 if (was != NavServiceMode.DRIVE || key != lastNotifKey) {
                     lastNotifKey = key
                     runCatching { notificationManager().notify(NOTIF_ID, buildNotification()) }
+                    HongqiLink.send(this, s)
                 }
             }
         }
@@ -450,6 +451,7 @@ class NavigationService : Service() {
     private fun notificationManager(): NotificationManager = getSystemService()!!
 
     override fun onDestroy() {
+        HongqiLink.off(this)
         scope.cancel()
         super.onDestroy()
     }
