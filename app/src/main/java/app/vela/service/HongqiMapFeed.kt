@@ -60,7 +60,11 @@ internal object HongqiMapFeed {
         strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
 
+    /** Navi itself is on screen: Hongqi OS's window cannot be seen, so nothing is drawn for it. */
+    @Volatile var appOnScreen = false
+
     fun frame(c: Context, s: NavSession.State, here: LatLng, brg: Double, kmh: Double, send: (ByteArray) -> Unit) {
+        if (appOnScreen) return
         val app = c.applicationContext
         main.post { runCatching { start(app, s, here, brg, kmh, send) }.onFailure { busy = false } }
     }

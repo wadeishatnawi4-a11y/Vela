@@ -41,13 +41,34 @@ class MainActivity : ComponentActivity() {
      *  2026-09-17). Providing this state below keeps every screen-size read honest. */
     private val liveConfig = androidx.compose.runtime.mutableStateOf<android.content.res.Configuration?>(null)
 
+    override fun onPause() {
+        super.onPause()
+        app.vela.service.HongqiMapFeed.appOnScreen = false
+    }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         liveConfig.value = android.content.res.Configuration(newConfig)
     }
 
+    /** Hongqi build: the car screen is the map's, the system bars come back with a swipe. */
+    private fun hideSystemBars() {
+        runCatching {
+            val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
     override fun onResume() {
         super.onResume()
+        hideSystemBars()
+        app.vela.service.HongqiMapFeed.appOnScreen = true
         // The 12/24-hour clock setting can change while Vela sits in the background (issue #357).
         app.vela.ui.Clock24.refresh(this)
     }
