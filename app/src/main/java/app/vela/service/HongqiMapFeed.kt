@@ -34,10 +34,10 @@ import org.maplibre.android.geometry.LatLng as MLLatLng
  * as a JPEG for its map window. One frame at a time, at most once a second, while a drive runs.
  */
 internal object HongqiMapFeed {
-    private const val W = 760
-    private const val H = 540
+    private const val W = 800
+    private const val H = 520
     private const val TILT_DEG = 50.0
-    private const val PUCK_DOWN = 0.74
+    private const val PUCK_DOWN = 0.64 // above the arrival bar Hongqi OS lays over the bottom
 
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
