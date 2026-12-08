@@ -6422,44 +6422,52 @@ fun VelaMapView(
     // mid-drive, where a style reload blanked the map and rebuilt every layer.
     val puckImgKey = app.vela.ui.PuckStyle.key()
     LaunchedEffect(puckImgKey) { styleRef?.let { st -> runCatching { st.addImage(NAV_PUCK_IMG, navPuckBitmap()) } } }
-    val puckMesh = if (puckOverlayOn.value) remember(app.vela.ui.PuckStyle.key()) {
-        PuckModels.forShape(app.vela.ui.PuckStyle.shape.value, app.vela.ui.PuckStyle.carColor.value)
-    } else null
-    if (puckOverlayOn.value && puckMesh != null) {
-        // The car, UFO, ship and duck are 3D models drawn from the camera's own tilt and the
-        // heading each frame (both read in the draw phase, so no recomposition per frame).
-        val sizePx = (202 * app.vela.ui.PuckStyle.phoneScale()).toInt()
-        androidx.compose.foundation.Canvas(
-            Modifier
-                .graphicsLayer {
-                    translationX = puckOverlayX.floatValue - sizePx / 2f
-                    translationY = puckOverlayY.floatValue - sizePx / 2f
+    // The overlay arrow is placed by screen pixels from the left edge. In a right-to-left language
+    // the Box would start it at the right edge and the offset would push it off the screen.
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
+    ) {
+    androidx.compose.foundation.layout.Box(Modifier.matchParentSize()) {
+        val puckMesh = if (puckOverlayOn.value) remember(app.vela.ui.PuckStyle.key()) {
+            PuckModels.forShape(app.vela.ui.PuckStyle.shape.value, app.vela.ui.PuckStyle.carColor.value)
+        } else null
+        if (puckOverlayOn.value && puckMesh != null) {
+            // The car, UFO, ship and duck are 3D models drawn from the camera's own tilt and the
+            // heading each frame (both read in the draw phase, so no recomposition per frame).
+            val sizePx = (202 * app.vela.ui.PuckStyle.phoneScale()).toInt()
+            androidx.compose.foundation.Canvas(
+                Modifier
+                    .graphicsLayer {
+                        translationX = puckOverlayX.floatValue - sizePx / 2f
+                        translationY = puckOverlayY.floatValue - sizePx / 2f
+                    }
+                    .size(with(density) { sizePx.toDp() }),
+            ) {
+                drawIntoCanvas { c ->
+                    puckMesh.draw(c.nativeCanvas, size.width / 2f, size.height / 2f, size.width, puckMeshRot.floatValue, puckMeshTilt.floatValue)
                 }
-                .size(with(density) { sizePx.toDp() }),
-        ) {
-            drawIntoCanvas { c ->
-                puckMesh.draw(c.nativeCanvas, size.width / 2f, size.height / 2f, size.width, puckMeshRot.floatValue, puckMeshTilt.floatValue)
             }
+        } else if (puckOverlayOn.value) {
+            val puckKey = app.vela.ui.PuckStyle.key()
+            val puckImg = remember(puckKey) { navPuckBitmap().asImageBitmap() }
+            val sizePx = puckImg.width
+            androidx.compose.foundation.Image(
+                bitmap = puckImg,
+                contentDescription = null,
+                modifier = Modifier
+                    // Outer layer: place the center at the projected point and squash by the tilt
+                    // (in SCREEN space, after the rotation below - hence two layers).
+                    .graphicsLayer {
+                        translationX = puckOverlayX.floatValue - sizePx / 2f
+                        translationY = puckOverlayY.floatValue - sizePx / 2f
+                        scaleY = puckOverlaySquash.floatValue
+                    }
+                    // Inner layer: the heading, relative to the camera (the map rotates under it).
+                    .graphicsLayer { rotationZ = puckOverlayRot.floatValue }
+                    .size(with(density) { sizePx.toDp() }),
+            )
         }
-    } else if (puckOverlayOn.value) {
-        val puckKey = app.vela.ui.PuckStyle.key()
-        val puckImg = remember(puckKey) { navPuckBitmap().asImageBitmap() }
-        val sizePx = puckImg.width
-        androidx.compose.foundation.Image(
-            bitmap = puckImg,
-            contentDescription = null,
-            modifier = Modifier
-                // Outer layer: place the center at the projected point and squash by the tilt
-                // (in SCREEN space, after the rotation below - hence two layers).
-                .graphicsLayer {
-                    translationX = puckOverlayX.floatValue - sizePx / 2f
-                    translationY = puckOverlayY.floatValue - sizePx / 2f
-                    scaleY = puckOverlaySquash.floatValue
-                }
-                // Inner layer: the heading, relative to the camera (the map rotates under it).
-                .graphicsLayer { rotationZ = puckOverlayRot.floatValue }
-                .size(with(density) { sizePx.toDp() }),
-        )
+    }
     }
     if (PuckPicker.open.value) PuckPickerDialog(onClose = { PuckPicker.open.value = false })
     }
