@@ -2593,8 +2593,15 @@ class MapViewModel @Inject constructor(
     /** [places] with the distance their cards show: from the user while the fix is live, wherever
      *  the search ranked from (issue #916). Without a live fix each keeps its search's own. The
      *  order is the search's. */
-    private fun shownFromYou(st: MapUiState, places: List<Place>): List<Place> =
-        app.vela.core.search.ShownDistance.of(places, app.vela.core.search.ShownDistance.from(st.myLocation, st.myLocationStale))
+    private fun shownFromYou(st: MapUiState, places: List<Place>): List<Place> {
+        val from = app.vela.core.search.ShownDistance.from(st.myLocation, st.myLocationStale)
+        val shown = app.vela.core.search.ShownDistance.of(places, from)
+        // Hongqi: results read nearest first, from you, or from the map's center without a fix.
+        // The switch `search_nearest_first` (on by default) turns it off.
+        val origin = from ?: mapCenter ?: return shown
+        if (!settingsPrefs.getBoolean("search_nearest_first", true)) return shown
+        return shown.sortedBy { it.location.distanceTo(origin) }
+    }
 
     /** Map settled after a user pan: offer "Search this area" while results show. */
     fun onCameraIdle(center: LatLng) {
