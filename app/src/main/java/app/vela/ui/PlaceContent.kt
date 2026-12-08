@@ -10,10 +10,10 @@ import androidx.compose.runtime.mutableStateOf
  * [LiveReviews] / [Traffic], persisted in vela_settings.
  */
 object ShowReviews {
-    val on = mutableStateOf(true)
+    val on = mutableStateOf(false)
 
     fun init(context: Context) {
-        on.value = prefs(context).getBoolean(KEY, true)
+        on.value = prefs(context).getBoolean(KEY, false)
     }
 
     fun set(context: Context, value: Boolean) {
