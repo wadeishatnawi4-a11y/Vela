@@ -243,6 +243,7 @@ class VoiceGuide @Inject constructor(
             lead.stop()
             tts?.stop()
             neural?.stop()
+            ClipVoice.get(context)?.stop()
             focusHandler.removeCallbacks(abandonFocusRunnable)
             synchronized(focusLock) {
                 activeUtterances = 0
@@ -486,11 +487,27 @@ class VoiceGuide @Inject constructor(
         runCatching { if (android.util.Log.isLoggable("VelaSpeak", android.util.Log.DEBUG)) android.util.Log.d("VelaSpeak", text) }
         runCatching { onSpoken?.invoke(text) }
         runCatching { onPromptAlert?.invoke() }
+        if (speakClips(text, interrupt)) return
         if (!ready) {
             pending.addLast(text to interrupt)
             return
         }
         speakNow(text, interrupt)
+    }
+
+    /** Arabic guidance from the recorded clips ([ClipVoice]), offline, when the clips cover the
+     *  line and the switch `voice_clips` (on by default) is on. */
+    private fun speakClips(text: String, interrupt: Boolean): Boolean {
+        if (targetLang() != "ar") return false
+        if (!context.getSharedPreferences("vela_settings", Context.MODE_PRIVATE).getBoolean("voice_clips", true)) return false
+        val c = ClipVoice.get(context) ?: return false
+        if (c.plan(text) == null) return false
+        c.volume = volume.coerceAtMost(1f)
+        val fresh = acquireFocus()
+        afterFocusLead(fresh) {
+            if (!c.speak(text, interrupt) { releaseFocus() }) releaseFocus()
+        }
+        return true
     }
 
     /** Get [text] ready to speak ahead of time (the drive's opener, prepared while the route preview
@@ -668,6 +685,7 @@ class VoiceGuide @Inject constructor(
         lead.stop() // and any line still waiting out its focus lead
         tts?.stop()
         neural?.stop()
+        ClipVoice.get(context)?.stop()
         // Drop any queued-but-unspoken prompts: once guidance stops (nav end / mute), a backlog is
         // stale and must not survive to be flushed later when a voice attaches (issue: stale burst).
         pending.clear()
