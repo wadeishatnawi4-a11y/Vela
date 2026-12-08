@@ -59,7 +59,8 @@ object MemoryPressure {
         // THIS PROCESS's bitness, not the device's: 64-bit silicon can ship a 32-bit userspace, and
         // it is the process that runs out of address space.
         val is32Bit = !android.os.Process.is64Bit()
-        lowRam = forced ?: app.vela.core.data.LowRamMode.classify(
+        // Hongqi build: car head units run the light path (fewer map layers and caches) unless adb turns it off.
+        lowRam = forced ?: true || app.vela.core.data.LowRamMode.classify(
             isLowRamDevice = am?.isLowRamDevice == true,
             heapClassMb = heapClassMb,
             totalRamMb = totalMb.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),

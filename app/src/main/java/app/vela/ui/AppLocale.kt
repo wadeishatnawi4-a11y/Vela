@@ -60,7 +60,7 @@ object AppLocale {
     }
 
     fun init(context: Context) {
-        language.value = prefs(context).getString(KEY, "") ?: ""
+        language.value = prefs(context).getString(KEY, "ar") ?: "ar"
         directions.value = prefs(context).getString(KEY_DIRECTIONS, "") ?: ""
         apply()
     }
@@ -141,7 +141,7 @@ object AppLocale {
      *  (user 2026-07-10). */
     fun wrap(base: Context): Context {
         if (systemDefault == null) systemDefault = Locale.getDefault()
-        val lang = prefs(base).getString(KEY, "").orEmpty()
+        val lang = prefs(base).getString(KEY, "ar").orEmpty()
         if (lang.isBlank()) {
             systemDefault?.let { if (Locale.getDefault() != it) Locale.setDefault(it) }
             syncAcceptLanguage()
