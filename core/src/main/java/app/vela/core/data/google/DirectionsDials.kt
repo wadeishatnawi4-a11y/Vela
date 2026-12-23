@@ -27,6 +27,12 @@ object DirectionsDials {
     /** Dial `directionsRetryMs`, 200 to 5000. */
     fun retryMs(c: Calibration = CalibrationStore.latest): Long = c.dial("directionsRetryMs", RETRY_MS.toDouble()).coerceIn(200.0, 5000.0).toLong()
 
+    /** How long a planning fetch waits for an online route where a downloaded region covers the trip. */
+    const val PLAN_PHONE_WAIT_MS = 6_000L
+
+    /** Dial `planPhoneWaitMs`, 0 (wait for the online routers, however long) to 60000. */
+    fun planPhoneWaitMs(c: Calibration = CalibrationStore.latest): Long = c.dial("planPhoneWaitMs", PLAN_PHONE_WAIT_MS.toDouble()).coerceIn(0.0, 60_000.0).toLong()
+
     /** How far a point of the open route may run from Google's line before the two routes go
      *  different ways ([divergeBackM]), and how often the open route is read for it. */
     const val DIVERGE_BACK_M = 500.0

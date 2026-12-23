@@ -1108,6 +1108,7 @@ HTTP 429, or a reply that landed on Google's sorry page (path `/sorry/`) or cons
 | Google silent | Open router's, no traffic | Open router's | `OSRM` |
 | Open router silent | On-device route when a region answers, else Google's | That source's own. Google's top route named from the tiles (`googleAlone`), the rest abbreviated | `OBF`, `GOOGLE_LINE_NAMED`, `GOOGLE_ABBREVIATED` |
 | No network | On-device route, no traffic | On-device | `OBF` |
+| No online answer within `planPhoneWaitMs` (6 s) while planning, a downloaded region covering the trip | On-device route, no traffic | On-device | `OBF` |
 | Google off | As "Google silent". No Google request is made | | |
 | Reroute during a drive | The same rules under a deadline, one attempt per source, with the on-device route taken early where a region covers the trip (4.6) | | |
 
@@ -10312,6 +10313,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `placeRetryStepMs` | 1000 | the wait 0 to 20 s | remote+adb | `MapViewModel.kt` | added to the wait for each further try |
 | `placesOneSetRev` | 20260923 | none | remote+adb | `MapViewModel.kt` | a places archive this new or newer hides the basemap's own points |
 | `placeTries` | 3 | 1 to 5 | remote+adb | `MapViewModel.kt` | tries per place load while Settings retries them |
+| `planPhoneWaitMs` | 6000 | 0 to 60000 | remote+adb | `DirectionsDials.kt` | how long a planning fetch waits for an online route where a downloaded region covers the trip, before it takes the on-device route (4.1); 0 waits for the online routers |
 | `puckGestureSwap` | 0 | switch, not 0 | adb-only | `VelaMapView.kt` | swaps to the map's own arrow symbol during gestures; read once per drive |
 | `quickZoomDeadDp` | 20 | 0 to 80 | remote+adb | `MapZoomGestures.kt` | drag in dp before the one-finger zoom starts |
 | `quickZoomPerHeight` | 4 | 1 to 10 | remote+adb | `MapZoomGestures.kt` | one-finger zoom levels per map height of drag |
@@ -10458,6 +10460,7 @@ recomposition. Neither can be parallelized, so the rules send each less work.
   zoom.
 - A phone throttles after a few minutes. Check `dumpsys thermalservice` and alternate A and B
   runs.
+- The light path (`MemoryPressure.lowRam`, always on in the Hongqi build) draws every drive at the same cap.
 - From thermal status `SEVERE` up, a drive draws the map at `HeatCap.HOT_NAV_MAX_FPS` (30)
   through MapLibre's `setMaximumFps` (issue #795), and goes back to the display's rate when the
   status drops or the drive ends. A hot phone was taking 13 to 25 seconds to render a voice

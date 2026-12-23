@@ -19,6 +19,10 @@ import org.maplibre.android.maps.MapView
 object HeatCap {
     val hot = mutableStateOf(false)
 
+    /** A drive is capped while the phone is hot, and always on the light path: a car head unit
+     *  cannot hold the display's rate, and a steady 30 reads smoother than 20 to 60. */
+    fun slow(): Boolean = hot.value || app.vela.ui.MemoryPressure.lowRam
+
     const val HOT_NAV_MAX_FPS = 30
     const val HIDDEN_MAX_FPS = 1
     // MapLibre ignores a cap of 0 or less; this one makes its frame budget well under a nanosecond.
@@ -43,7 +47,7 @@ object HeatCap {
     @Composable
     fun Apply(mapView: MapView, ready: Boolean, drive: Boolean, hidden: Boolean, applied: IntArray) {
         val heat = drive && hot.value
-        val want = fps(hidden, drive, hot.value)
+        val want = fps(hidden, drive, slow())
         LaunchedEffect(want, ready, mapView) {
             // Throws before the renderer exists; the next key change tries again.
             if (ready) set(mapView, applied, want)

@@ -1403,7 +1403,7 @@ fun VelaMapView(
     val shownAgainMs = remember { longArrayOf(0L) }
     // A ticker's first frame with the map shown again: the cap comes off before it writes anything.
     fun mapShownAgain() {
-        HeatCap.set(mapView, capApplied, HeatCap.fps(false, capDriveHolder.value, HeatCap.hot.value))
+        HeatCap.set(mapView, capApplied, HeatCap.fps(false, capDriveHolder.value, HeatCap.slow()))
         shownAgainMs[0] = android.os.SystemClock.elapsedRealtime()
     }
     // DRAWING: a finger that comes down on a drawn point owns the gesture. Dragging moves the
@@ -5537,7 +5537,7 @@ fun VelaMapView(
         val map = mapRef ?: return@AndroidView
         // Shown again (MapHidden) with no ticker running: the frame cap comes off before anything
         // below writes to the map, or that write's frame would hold the next for up to a second.
-        if (!mapHiddenNow) HeatCap.set(mapView, capApplied, HeatCap.fps(false, capDriveHolder.value, HeatCap.hot.value))
+        if (!mapHiddenNow) HeatCap.set(mapView, capApplied, HeatCap.fps(false, capDriveHolder.value, HeatCap.slow()))
         // Keep the compass clear of the status bar (insets are ready post-layout). Its center sits
         // MAP_BUTTON_CENTER_DP from the edge like the other map buttons (#778), in a drive too:
         // the compass view is 48 dp whatever image it shows (the 56 dp drive image is scaled into

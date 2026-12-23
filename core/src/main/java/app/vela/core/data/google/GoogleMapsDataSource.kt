@@ -929,19 +929,51 @@ class GoogleMapsDataSource @Inject constructor(
     ): List<Route> {
         // A GPX track being ridden answers bicycle trips to its end, reroutes included (TrackRide).
         if (mode == TravelMode.BICYCLE) app.vela.core.data.TrackRide.routeFor(http, destination, waypoints)?.let { return it }
-        if (mode != TravelMode.DRIVE) return directionsPlain(origin, destination, mode, waypoints, avoidTolls, avoidHighways, avoidFerries, urgent, departBearingDeg, budgetMs)
+        if (mode != TravelMode.DRIVE) return planOrPhone(origin, destination, mode, waypoints, avoidTolls, avoidHighways, avoidFerries, departBearingDeg, planning = !urgent && budgetMs == null) {
+            directionsPlain(origin, destination, mode, waypoints, avoidTolls, avoidHighways, avoidFerries, urgent, departBearingDeg, budgetMs)
+        }
         // The map's roads round the destination are asked for while the routes are fetched, so
         // the word on the last turn (withLotTurn) is a read from memory by the time they are built.
         if (!app.vela.core.data.LowDataMode.enabled) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
             runCatching { app.vela.core.data.naming.RoadNameTiles.roadsAlong(listOf(destination)) }
         }
-        val routes = directionsPlain(origin, destination, mode, waypoints, avoidTolls, avoidHighways, avoidFerries, urgent, departBearingDeg, budgetMs, behind, turnRound)
+        val routes = planOrPhone(origin, destination, mode, waypoints, avoidTolls, avoidHighways, avoidFerries, departBearingDeg, planning = !urgent && budgetMs == null) {
+            directionsPlain(origin, destination, mode, waypoints, avoidTolls, avoidHighways, avoidFerries, urgent, departBearingDeg, budgetMs, behind, turnRound)
+        }
         // Off the caller's thread (the view model calls from Main): the tiles' protobuf is
         // decoded here. Every route at once, so a tile host that does not answer costs one wait.
         return io { coroutineScope { routes.map { r -> async { withLotTurn(onLine(r), urgent) } }.awaitAll() } }.also { rs ->
             runCatching {
                 android.util.Log.i("VelaDirections", "ends: ${rs.joinToString { "${it.source} ${it.polyline.lastOrNull()?.distanceTo(destination)?.toInt()} m" }} from the pin")
             }
+        }
+    }
+
+    /**
+     * A planning fetch does not hold a downloaded region back. A connection that is up but passes
+     * nothing (a hotspot with no data) keeps every online try until its timeout, over a minute for
+     * all of them, and the on-device router was asked only after the last. Where the region covers
+     * every point of the trip, the online answer gets [DirectionsDials.planPhoneWaitMs]; past that,
+     * or when it is empty, the on-device route is taken. With none, the online answer is waited for.
+     */
+    private suspend fun planOrPhone(
+        origin: LatLng, destination: LatLng, mode: TravelMode, waypoints: List<LatLng>,
+        avoidTolls: Boolean, avoidHighways: Boolean, avoidFerries: Boolean, departBearingDeg: Double?,
+        planning: Boolean, online: suspend () -> List<Route>,
+    ): List<Route> {
+        val waitMs = DirectionsDials.planPhoneWaitMs(calibration.current())
+        val points = listOf(origin) + waypoints + destination
+        if (!planning || waitMs <= 0L || !routeEngine.isReady(mode) || !points.zipWithNext().all { (a, b) -> routeEngine.covers(a, b, mode) }) return online()
+        return coroutineScope {
+            val onlineD = abandonableAsync { online() }
+            val early = kotlinx.coroutines.withTimeoutOrNull(waitMs) { onlineD.await() }
+            if (!early.isNullOrEmpty()) return@coroutineScope early
+            val phone = io { runCatching { chainOnDevice(points, mode, avoidTolls, avoidHighways, avoidFerries, departBearingDeg) }.getOrNull() }
+            if (phone != null) {
+                diag.record("directions", "plan: on-device route, online ${if (early == null) "still out after $waitMs ms" else "empty"}", "")
+                return@coroutineScope listOf(phone)
+            }
+            early ?: onlineD.await()
         }
     }
 

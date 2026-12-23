@@ -34,6 +34,7 @@ import org.maplibre.android.geometry.LatLng as MLLatLng
  * as a JPEG for its map window. One frame at a time, at most once a second, while a drive runs.
  */
 internal object HongqiMapFeed {
+    private const val OS_DRAWS_FROM = 6770 // 6.76
     private const val W = 800
     private const val H = 520
     private const val TILT_DEG = 50.0
@@ -66,8 +67,19 @@ internal object HongqiMapFeed {
     fun frame(c: Context, s: NavSession.State, here: LatLng, brg: Double, kmh: Double, send: (ByteArray) -> Unit) {
         if (appOnScreen) return
         val app = c.applicationContext
+        if (drawsItself(app)) return
         main.post { runCatching { start(app, s, here, brg, kmh, send) }.onFailure { busy = false } }
     }
+
+    private var osDraws: Boolean? = null
+
+    /** Hongqi OS from [OS_DRAWS_FROM] draws the road and the route itself, from the positions
+     *  [HongqiLink] sends, and does not read the picture: drawing one a second for it would only
+     *  slow the screen down. */
+    private fun drawsItself(c: Context): Boolean = osDraws ?: runCatching {
+        @Suppress("DEPRECATION")
+        c.packageManager.getPackageInfo("com.arabicar.voice", 0).versionCode >= OS_DRAWS_FROM
+    }.getOrDefault(false).also { osDraws = it }
 
     fun stop() {
         main.post { runCatching { snap?.cancel() }; snap = null; busy = false; themedNight = null; route = null }
