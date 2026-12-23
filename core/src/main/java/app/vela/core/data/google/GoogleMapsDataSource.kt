@@ -966,15 +966,37 @@ class GoogleMapsDataSource @Inject constructor(
         if (!planning || waitMs <= 0L || !routeEngine.isReady(mode) || !points.zipWithNext().all { (a, b) -> routeEngine.covers(a, b, mode) }) return online()
         return coroutineScope {
             val onlineD = abandonableAsync { online() }
+            // The phone's own search starts part way through the wait, so its route is ready, or
+            // nearly, when the wait ends; an online answer in that time leaves it unused. An online
+            // answer that is empty starts it at once.
+            val go = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val phoneD = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async {
+                kotlinx.coroutines.withTimeoutOrNull(waitMs / 2) { go.await() }
+                runCatching { chainOnDevice(points, mode, avoidTolls, avoidHighways, avoidFerries, departBearingDeg) }.getOrNull()
+            }
             val early = kotlinx.coroutines.withTimeoutOrNull(waitMs) { onlineD.await() }
-            if (!early.isNullOrEmpty()) return@coroutineScope early
-            val phone = io { runCatching { chainOnDevice(points, mode, avoidTolls, avoidHighways, avoidFerries, departBearingDeg) }.getOrNull() }
+            if (!early.isNullOrEmpty()) { phoneD.cancel(); return@coroutineScope early }
+            go.complete(Unit)
+            val phone = phoneD.await()
             if (phone != null) {
                 diag.record("directions", "plan: on-device route, online ${if (early == null) "still out after $waitMs ms" else "empty"}", "")
                 return@coroutineScope listOf(phone)
             }
             early ?: onlineD.await()
         }
+    }
+
+    /** [app.vela.core.data.PhoneFirst.pick] inside [budget], remembering which router it took. */
+    private suspend fun pickPhoneFirst(
+        open: kotlinx.coroutines.Deferred<List<Route>>, phone: kotlinx.coroutines.Deferred<List<Route>>, budget: RouteBudget,
+    ): app.vela.core.data.PhoneFirst.Pick<Route>? {
+        val wait = app.vela.core.data.PhoneFirst.onlineWaitMs(
+            android.os.SystemClock.elapsedRealtime(), app.vela.core.nav.RerouteDials.onlineWaitMs(calibration.current()),
+        )
+        val left = (PHONE_FIRST_ONDEVICE_WAIT_MS - wait).coerceAtLeast(0L)
+        val pick = app.vela.core.data.PhoneFirst.pick(open, phone, wait, minOf(left, ((budget.remainingMs() ?: left) - wait).coerceAtLeast(0L)))
+        if (pick != null) app.vela.core.data.PhoneFirst.noted(pick.onDevice, android.os.SystemClock.elapsedRealtime())
+        return pick
     }
 
     /** The routers' answers for one fetch as trip lines ([app.vela.core.diag.TripLines]): a `K`
@@ -1121,25 +1143,21 @@ class GoogleMapsDataSource @Inject constructor(
                 // PHONE FIRST for a trip with stops: the legs chained on the downloaded region.
                 val phoneD = if (phoneFirst) {
                     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async {
-                        runCatching { chainOnDevice(listOf(origin) + waypoints + destination, mode, avoidTolls, avoidHighways, avoidFerries, departBearingDeg, maxMs = PHONE_FIRST_ONLINE_WAIT_MS + PHONE_FIRST_ONDEVICE_WAIT_MS) }.getOrNull()
+                        runCatching { chainOnDevice(listOf(origin) + waypoints + destination, mode, avoidTolls, avoidHighways, avoidFerries, departBearingDeg, maxMs = PHONE_FIRST_ONDEVICE_WAIT_MS) }.getOrNull().let { listOfNotNull(it) }
                     }
                 } else null
                 val via = if (phoneD == null) viaD.await().firstOrNull() else {
-                    val early = kotlinx.coroutines.withTimeoutOrNull(PHONE_FIRST_ONLINE_WAIT_MS) { viaD.await() }
-                    if (!early.isNullOrEmpty()) early.first() else {
-                        val wait = minOf(PHONE_FIRST_ONDEVICE_WAIT_MS, budget.remainingMs() ?: PHONE_FIRST_ONDEVICE_WAIT_MS).coerceAtLeast(0L)
-                        val onDevice = kotlinx.coroutines.withTimeoutOrNull(wait) { phoneD.await() }
-                        if (onDevice != null) {
-                            diag.record(
-                                "directions",
-                                "urgent: phone first, on-device legs ×${waypoints.size} after ${budget.elapsedMs()} ms while the open router was " +
-                                    (if (early == null) "still out" else "empty") + "; the recheck heals traffic",
-                                "",
-                            )
-                            return@coroutineScope listOf(onDevice)
-                        }
-                        (early ?: viaD.await()).firstOrNull()
+                    val pick = pickPhoneFirst(viaD, phoneD, budget)
+                    if (pick?.onDevice == true) {
+                        diag.record(
+                            "directions",
+                            "urgent: phone first, on-device legs ×${waypoints.size} after ${budget.elapsedMs()} ms while the open router was " +
+                                (if (pick.openOut) "still out" else "empty") + "; the recheck heals traffic",
+                            "",
+                        )
+                        return@coroutineScope pick.routes
                     }
+                    (pick?.routes ?: viaD.await()).firstOrNull()
                 }
                 val viaTookMs = budget.elapsedMs()
                 // The road pieces under the open route, for checking its turn names on the legs of
@@ -1176,7 +1194,7 @@ class GoogleMapsDataSource @Inject constructor(
                     }
                 }
                 suspend fun googleOrGrace(): List<Route> =
-                    if (urgent && via != null) kotlinx.coroutines.withTimeoutOrNull(URGENT_GOOGLE_GRACE_MS) { gD.await() } ?: emptyList()
+                    if (urgent && via != null) kotlinx.coroutines.withTimeoutOrNull(app.vela.core.nav.RerouteDials.googleWaitMs(calibration.current())) { gD.await() } ?: emptyList()
                     else if (bounded) kotlinx.coroutines.withTimeoutOrNull(budget.remainingMs() ?: 0L) { gD.await() } ?: emptyList()
                     else gD.await()
                 // OSRM unreachable → route the legs on-device (origin→w1→…→dest chained), like the
@@ -1353,7 +1371,7 @@ class GoogleMapsDataSource @Inject constructor(
             // Google endpoint cannot hold the reroute. A diagnostics export (issue #397, 2026-09-15)
             // showed reroutes taking 18 to 40 s while OSRM had answered in seconds, because the
             // fetch waited for Google's empty replies and their backoff. Once the open router has
-            // a route, Google gets URGENT_GOOGLE_GRACE_MS more; past that the route goes out
+            // a route, Google gets RerouteDials.googleWaitMs more; past that the route goes out
             // trafficless and the recheck's trafficUpgrade heals it minutes later. (A structured
             // child would keep this scope open until the blocking HTTP call returned, which is the
             // wait this exists to remove; the orphan finishes into the void, like the avoid compute.)
@@ -1368,34 +1386,26 @@ class GoogleMapsDataSource @Inject constructor(
             val phoneD = if (phoneFirst) {
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async {
                     runCatching {
-                        routeEngine.route(origin, destination, mode, avoidTolls, avoidHighways, avoidFerries, departBearingDeg, maxMs = PHONE_FIRST_ONLINE_WAIT_MS + PHONE_FIRST_ONDEVICE_WAIT_MS)
+                        routeEngine.route(origin, destination, mode, avoidTolls, avoidHighways, avoidFerries, departBearingDeg, maxMs = PHONE_FIRST_ONDEVICE_WAIT_MS)
                             .map { it.copy(offline = true) }
                     }.getOrDefault(emptyList())
                 }
             } else null
             val openRaw = if (phoneD == null) openD.await() else {
-                val early = kotlinx.coroutines.withTimeoutOrNull(PHONE_FIRST_ONLINE_WAIT_MS) { openD.await() }
-                if (!early.isNullOrEmpty()) early else {
-                    val wait = minOf(PHONE_FIRST_ONDEVICE_WAIT_MS, budget.remainingMs() ?: PHONE_FIRST_ONDEVICE_WAIT_MS).coerceAtLeast(0L)
-                    val onDevice = kotlinx.coroutines.withTimeoutOrNull(wait) { phoneD.await() }.orEmpty()
-                    if (onDevice.isNotEmpty()) {
-                        avoidHonored = true // the obf engine applies the avoid parameters itself
-                        diag.record(
-                            "directions",
-                            "urgent: phone first, on-device route after ${budget.elapsedMs()} ms while the open router was " +
-                                (if (early == null) "still out" else "empty") + "; the recheck heals traffic",
-                            "",
-                        )
-                        app.vela.core.diag.TripLines.add(
-                            "K",
-                            "route answers ($answerStage): on-device ${onDevice.size} after ${budget.elapsedMs()} ms, open router " +
-                                (if (early == null) "still out" else "empty") + ", heading ${departBearingDeg?.toInt() ?: "none"}",
-                        )
-                        onDevice.forEach { app.vela.core.diag.TripLines.add("RC", app.vela.core.replay.TripLog.candidatePayload(answerStage, "phone", turnFlags(it), it)) }
-                        return@coroutineScope alone(onDevice)
-                    }
-                    early ?: openD.await()
+                val pick = pickPhoneFirst(openD, phoneD, budget)
+                if (pick?.onDevice == true) {
+                    val onDevice = pick.routes
+                    val openWas = if (pick.openOut) "still out" else "empty"
+                    avoidHonored = true // the obf engine applies the avoid parameters itself
+                    diag.record("directions", "urgent: phone first, on-device route after ${budget.elapsedMs()} ms while the open router was $openWas; the recheck heals traffic", "")
+                    app.vela.core.diag.TripLines.add(
+                        "K",
+                        "route answers ($answerStage): on-device ${onDevice.size} after ${budget.elapsedMs()} ms, open router $openWas, heading ${departBearingDeg?.toInt() ?: "none"}",
+                    )
+                    onDevice.forEach { app.vela.core.diag.TripLines.add("RC", app.vela.core.replay.TripLog.candidatePayload(answerStage, "phone", turnFlags(it), it)) }
+                    return@coroutineScope alone(onDevice)
                 }
+                pick?.routes ?: openD.await()
             }
             // THE OPEN ROUTER'S TURN NAMES ARE CHECKED TOO (2026-10-02): the road pieces under its
             // own line are asked for here and read once the routes are built (after this block), so
@@ -1456,8 +1466,8 @@ class GoogleMapsDataSource @Inject constructor(
             }
             val googleAll = when {
                 urgent && openRaw.isNotEmpty() ->
-                    kotlinx.coroutines.withTimeoutOrNull(URGENT_GOOGLE_GRACE_MS) { googleD.await() } ?: run {
-                        diag.record("directions", "urgent: google not back ${URGENT_GOOGLE_GRACE_MS} ms after OSRM, rerouting trafficless")
+                    kotlinx.coroutines.withTimeoutOrNull(app.vela.core.nav.RerouteDials.googleWaitMs(calibration.current())) { googleD.await() } ?: run {
+                        diag.record("directions", "urgent: google not back ${app.vela.core.nav.RerouteDials.googleWaitMs(calibration.current())} ms after OSRM, rerouting trafficless")
                         emptyList()
                     }
                 // The escalated reroute: the open router answered, Google gets what is left
@@ -2899,18 +2909,15 @@ class GoogleMapsDataSource @Inject constructor(
         /** How many places a shared list is asked for in one reply; the page itself asks for 500. */
         const val LIST_PAGE_SIZE = 5000
         const val AVOID_ONDEVICE_TIMEOUT_MS = 4_000L
-        /** A mid-drive reroute waits this long for Google's traffic once the open router has answered. */
-        const val URGENT_GOOGLE_GRACE_MS = 2_500L
         /** PHONE FIRST (2026-09-28): with a downloaded region under the whole trip, a mid-drive
-         *  reroute starts the on-device route at once and takes it when the open router has not
-         *  answered inside this wait; a healthy open router answers in 1 to 3 s, a hung one used to
-         *  hold the driver on "Re-routing" for the attempt's whole deadline (issues #557, #258).
+         *  reroute starts the on-device route at once ([app.vela.core.data.PhoneFirst]) and takes it
+         *  when the open router has not answered inside `RerouteDials.onlineWaitMs`; a hung one used
+         *  to hold the driver on "Re-routing" for the attempt's whole deadline (issues #557, #258).
          *  The on-device route is trafficless, so the degraded recheck (20 s) swaps in the online
-         *  route on the same course, or offers it as a faster route on another. */
-        const val PHONE_FIRST_ONLINE_WAIT_MS = 2_500L
-        /** How long past that the on-device compute may still take before the attempt goes back
-         *  to waiting on the open router; a city reroute finishes well inside it. */
-        const val PHONE_FIRST_ONDEVICE_WAIT_MS = 4_000L
+         *  route on the same course, or offers it as a faster route on another. This is how long the
+         *  on-device compute may take, from the start of the fetch, before the attempt goes back to
+         *  waiting on the open router; a city reroute finishes well inside it. */
+        const val PHONE_FIRST_ONDEVICE_WAIT_MS = 6_500L
         /** Issue #557: the urgent reroute's one open-router call, connect + read included. FOSSGIS
          *  answers a healthy reroute in 1-3 s; a hung call used to hold the attempt for the shared
          *  client's 12 s call timeout (and 15 s connect, 20 s read) before any fallback was asked. */

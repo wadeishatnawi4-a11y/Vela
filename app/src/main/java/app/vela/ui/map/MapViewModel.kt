@@ -529,6 +529,7 @@ class MapViewModel @Inject constructor(
     private val placesStore: app.vela.offline.PlacesTileStore,
     private val basemapStore: app.vela.offline.BasemapTileStore,
     private val cellStore: app.vela.offline.CellStore,
+    private val bundledRegion: app.vela.offline.BundledRegion,
     private val routeEngine: app.vela.core.data.RouteEngine,
     private val http: okhttp3.OkHttpClient,
     private val selfUpdater: app.vela.update.SelfUpdater,
@@ -834,6 +835,12 @@ class MapViewModel @Inject constructor(
             runCatching {
                 poiPackStore.registerPacks()
                 _state.update { it.copy(poiPackInstalledIds = poiPackStore.installedIds(), cellsInstalled = cellStore.installed()) }
+            }
+            // A region that came inside the APK (BundledRegion): put in on the first start.
+            if (bundledRegion.install()) {
+                (routeEngine as? app.vela.core.data.ObfRouteEngine)?.shutdown() // read the region index again
+                _state.update { it.copy(routingInstalledIds = obfStore.installedIds(), poiPackInstalledIds = poiPackStore.installedIds()) }
+                refreshBasemapArchive()
             }
         }
         // Reclaim disk from the removed Kokoro/Matcha voices (up to ~500 MB of dead model files after

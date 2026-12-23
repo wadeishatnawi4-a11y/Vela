@@ -297,6 +297,13 @@ The places and basemap catalogs are cached for an hour (`MANIFEST_TTL_MS`), so a
 lives for days still sees a new revision. The routing catalog is also written to disk on
 every fetch (`RegionCatalog`), so installed regions still list with no signal.
 
+### A region inside the APK
+
+A build for a device that may never see a network can carry one region (`BundledRegion`,
+SPEC 7.7). On the first start its routing file, place pack, map and label fonts go into the same
+stores a download uses, so the Offline maps page lists, updates and deletes it like any other.
+What the driver deletes is not put back by the same build.
+
 ## Limits
 
 - Transit directions need Google's page or the Transitous planner, so there are none

@@ -245,11 +245,7 @@ fun GoogleStyleDirectionsPanel(
                             },
                             modifier = Modifier.weight(1f),
                         )
-                        Button(onClick = startClick) {
-                            Icon(Sym.Navigation, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.place_start))
-                        }
+                        StartButton(startClick)
                     }
                 }
                 return@Column
@@ -569,12 +565,9 @@ fun GoogleStyleDirectionsPanel(
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = if (compact) 6.dp else 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(onClick = startClick) {
-                        Icon(Sym.Navigation, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.place_start))
-                    }
+                    StartButton(startClick)
                     FilledTonalButton(onClick = onEditStops) {
                         Icon(Sym.AddLocationAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

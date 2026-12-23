@@ -1799,7 +1799,7 @@ class NavSession @Inject constructor(
     private fun rerouteCooldownMs(): Long {
         val s = _state.value
         val unjoined = lastSwapReason == "reroute" && !lastAdoptQuick && s.nav.traveledM < JOINED_M
-        return if (unjoined) REROUTE_COOLDOWN_UNJOINED_MS else REROUTE_COOLDOWN_MS
+        return if (unjoined) REROUTE_COOLDOWN_UNJOINED_MS else RerouteDials.cooldownMs()
     }
 
     private fun reroute(loc: LatLng, headingDeg: Double? = null) {
@@ -1865,7 +1865,8 @@ class NavSession @Inject constructor(
         // (2026-11-11, a recorded wrong turn: from a stop, unpinned, both routers sent the car
         // back the way it came, and it pulled away the other way).
         val course = headingDeg ?: heldCourse(loc)?.also { note("reroute: at a stop, keeping the course ${it.toInt()}") }
-        val quick = cooldownMs < REROUTE_COOLDOWN_MS && now - lastRerouteAdoptMs < REROUTE_COOLDOWN_MS
+        val fullCooldownMs = RerouteDials.cooldownMs()
+        val quick = cooldownMs < fullCooldownMs && now - lastRerouteAdoptMs < fullCooldownMs
         if (quick) note("reroute: the car never joined the last route, not waiting out the cooldown")
         // The route we were following when we went off-route. If the driver returns to THIS line while
         // we're fetching (see the back-on-course check below), we abandon the reroute rather than swap.
@@ -1912,11 +1913,13 @@ class NavSession @Inject constructor(
             // A ROUTE THAT TURNS A MOVING CAR ROUND WHERE IT IS IS ASKED AGAIN A MOMENT LATER
             // (OsmAnd does the same) when nothing that turns round less was offered: no route went
             // on or round a block, and from a few seconds further on one often does. Not shown or
-            // said meanwhile; after [BACK_ASKS] tries the last answer is taken. A route that turns
+            // said meanwhile; after [RerouteDials.backAsks] tries the last answer is taken. A route that turns
             // round further on is drivable from here and is taken at once, as is a turn-round when
             // going on was offered and cost too much more ([TurnRoundVerdict.lessCostsMore]).
             var backAsks = 0
-            while (mode == TravelMode.DRIVE && backAsks < BACK_ASKS) {
+            val maxBackAsks = RerouteDials.backAsks()
+            val backWaitMs = RerouteDials.backWaitMs()
+            while (mode == TravelMode.DRIVE && backAsks < maxBackAsks) {
                 val got = landed ?: break
                 val speed = lastTrustedSpeedMps
                 if (speed < BACK_ASK_MIN_MPS) break
@@ -1927,11 +1930,11 @@ class NavSession @Inject constructor(
                     note("reroute: its route turns the car round, going on costs too much more, taking it")
                     break
                 }
-                val left = attempt.timeoutMs - (SystemClock.elapsedRealtime() - now) - REROUTE_FINISH_RESERVE_MS - BACK_ASK_WAIT_MS
+                val left = attempt.timeoutMs - (SystemClock.elapsedRealtime() - now) - REROUTE_FINISH_RESERVE_MS - backWaitMs
                 if (left < LATE_TURN_MIN_LEFT_MS) break
                 backAsks++
-                note("reroute: its route turns the car round at ${speed.toInt()} m/s and nothing goes on, asking again in ${BACK_ASK_WAIT_MS / 1000} s")
-                kotlinx.coroutines.delay(BACK_ASK_WAIT_MS)
+                note("reroute: its route turns the car round at ${speed.toInt()} m/s and nothing goes on, asking again in $backWaitMs ms")
+                kotlinx.coroutines.delay(backWaitMs)
                 if (gen != sessionGen) return@launch
                 val from = trustedNow() ?: break
                 val v = app.vela.core.data.TurnRoundVerdict()
@@ -2533,15 +2536,15 @@ class NavSession @Inject constructor(
             return if (!v.isFinite() || v <= 0.0) 0L else (v.coerceIn(15.0, 600.0) * 1000).toLong()
         }
         const val FASTER_CHIME_LEAD_MS = 450L       // the faster-route chime, then the spoken offer
-        const val REROUTE_COOLDOWN_MS = 10_000L    // min gap between ADOPTED reroutes (no reroute storms)
+        const val REROUTE_COOLDOWN_MS = 6_000L    // min gap between ADOPTED reroutes (no reroute storms)
         /** The gap after a reroute whose route the car never joined ([rerouteCooldownMs]). */
         const val REROUTE_COOLDOWN_UNJOINED_MS = 3_000L
         /** Meters along an adopted route that count as having joined it. */
         const val JOINED_M = 50.0
         /** A route that turns the car round is asked again this often, this long apart, while the
          *  car moves at least [BACK_ASK_MIN_MPS]. */
-        const val BACK_ASKS = 2
-        const val BACK_ASK_WAIT_MS = 3_000L
+        const val BACK_ASKS = 1
+        const val BACK_ASK_WAIT_MS = 2_000L
         const val BACK_ASK_MIN_MPS = 4.0
         /** A stopped car keeps its moving course for a reroute this far from where it showed it. */
         const val HELD_COURSE_MAX_M = 25.0

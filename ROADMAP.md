@@ -356,6 +356,8 @@ In the code behind an adb-only switch, so no one sees it. Each says what it wait
 Each of these passed its unit tests and has not been seen or heard where it matters. Take one
 off the list when it has been.
 
+- Faster reroutes in a downloaded region (`PhoneFirst`, `RerouteDials`) and a region inside the
+  APK (`BundledRegion`): built for a car head unit, not yet seen on one.
 - Directions and the voice name an Interstate or a named freeway by its number (SPEC 10.2, Drive
   chrome, `signedByNumber`, dial `stepsByNumber`): unit tests, the tile census and the replay
   study. Not yet heard on a drive: check that the car screen and the turn card agree with the

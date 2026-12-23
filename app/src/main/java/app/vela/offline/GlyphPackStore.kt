@@ -89,26 +89,7 @@ object GlyphPackStore {
                     if (!resp.isSuccessful) error("HTTP ${resp.code}")
                     resp.body!!.byteStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
                 }
-                staging.deleteRecursively(); staging.mkdirs()
-                ZipInputStream(tmp.inputStream().buffered()).use { zip ->
-                    while (true) {
-                        val e = zip.nextEntry ?: break
-                        if (e.isDirectory || !e.name.endsWith(".pbf")) { zip.closeEntry(); continue }
-                        // "<stack>/<range>.pbf", possibly under a top folder in the archive
-                        val parts = e.name.split('/').filter { it.isNotBlank() }
-                        if (parts.size < 2) { zip.closeEntry(); continue }
-                        val out = File(staging, "${parts[parts.size - 2]}/${parts.last()}")
-                        out.parentFile?.mkdirs()
-                        out.outputStream().use { zip.copyTo(it) }
-                        zip.closeEntry()
-                    }
-                }
-                check(File(staging, "Noto Sans Regular/0-255.pbf").isFile) { "pack has no Noto Sans Regular" }
-                File(staging, "version.txt").writeText(PACK_VERSION.toString())
-                old.deleteRecursively()
-                if (root.exists()) check(root.renameTo(old)) { "could not set the old pack aside" }
-                if (!staging.renameTo(root)) { old.renameTo(root); error("rename failed") }
-                old.deleteRecursively()
+                unpack(tmp.inputStream(), root)
                 tmp.delete()
                 android.util.Log.i("VelaBasemap", "glyph pack installed")
                 true
@@ -117,6 +98,42 @@ object GlyphPackStore {
                 android.util.Log.w("VelaBasemap", "glyph pack install failed", it); installed(context)
             }
         }
+    }
+
+    /** Install the pack from a zip that is already here (a region inside the APK, [BundledRegion]).
+     *  True when installed afterwards. */
+    suspend fun installFrom(context: Context, open: () -> java.io.InputStream): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (installed(context)) return@withLock true
+            runCatching { unpack(open(), glyphRoot(context)); true }
+                .getOrElse { android.util.Log.w("VelaBasemap", "bundled glyph pack failed", it); installed(context) }
+        }
+    }
+
+    /** Unzips [zipped] beside [root] and swaps it in. The caller holds [mutex]. */
+    private fun unpack(zipped: java.io.InputStream, root: File) {
+        val staging = File(root.parentFile, "glyphs.new")
+        val old = File(root.parentFile, "glyphs.old")
+        staging.deleteRecursively(); staging.mkdirs()
+        ZipInputStream(zipped.buffered()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                if (e.isDirectory || !e.name.endsWith(".pbf")) { zip.closeEntry(); continue }
+                // "<stack>/<range>.pbf", possibly under a top folder in the archive
+                val parts = e.name.split('/').filter { it.isNotBlank() }
+                if (parts.size < 2) { zip.closeEntry(); continue }
+                val out = File(staging, "${parts[parts.size - 2]}/${parts.last()}")
+                out.parentFile?.mkdirs()
+                out.outputStream().use { zip.copyTo(it) }
+                zip.closeEntry()
+            }
+        }
+        check(File(staging, "Noto Sans Regular/0-255.pbf").isFile) { "pack has no Noto Sans Regular" }
+        File(staging, "version.txt").writeText(PACK_VERSION.toString())
+        old.deleteRecursively()
+        if (root.exists()) check(root.renameTo(old)) { "could not set the old pack aside" }
+        if (!staging.renameTo(root)) { old.renameTo(root); error("rename failed") }
+        old.deleteRecursively()
     }
 
     fun delete(context: Context) {

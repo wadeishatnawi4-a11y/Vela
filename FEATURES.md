@@ -322,6 +322,7 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
 ## Offline
 
 - "Download an area" frames part of the map and saves its map, places, addresses and routing.
+- A build can carry one region inside it, which then works offline from the first start.
 - "Entire states & countries" is a catalog of whole regions to download. Large countries come
   in parts, and so do California (two) and Texas (four).
 - With no signal the map draws, places open, and search finds names, categories and typed addresses,

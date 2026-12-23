@@ -5,16 +5,16 @@ import androidx.compose.runtime.mutableStateOf
 
 /**
  * Whether the open Microsoft building-footprint overlay is drawn to FILL GAPS where OSM lacks
- * buildings (suburbs the OSM import never reached). ON by default. It is already auto-suppressed
+ * buildings (suburbs the OSM import never reached). OFF by default in the Hongqi build (car head units). It is already auto-suppressed
  * where OSM is dense (that layer would be occluded overdraw there), but this is the hard off switch
  * for anyone who wants zero extra building rendering. Turning it off clears the overlay entirely;
  * OSM buildings are unaffected.
  */
 object BuildingOverlay {
-    val on = mutableStateOf(true)
+    val on = mutableStateOf(false)
 
     fun init(context: Context) {
-        on.value = prefs(context).getBoolean(KEY, true)
+        on.value = prefs(context).getBoolean(KEY, false)
     }
 
     fun set(context: Context, value: Boolean) {

@@ -432,7 +432,7 @@ REROUTE_FETCH_TIMEOUT_MS   = 20_000   // deadline of a lean attempt
 REROUTE_LADDER_TIMEOUT_MS  = 40_000   // deadline of an escalated attempt
 REROUTE_ESCALATE_AFTER     = 2        // failed attempts before escalating
 REROUTE_FINISH_RESERVE_MS  = 4_000    // held back from the fetch for naming and adopting
-REROUTE_COOLDOWN_MS        = 10_000   // minimum gap after an adopted reroute (a heal does not count)
+REROUTE_COOLDOWN_MS        = 6_000    // minimum gap after an adopted reroute (a heal does not count)
 REROUTE_STUCK_GRACE_MS     = 5_000    // past deadline + this, a running attempt is dead
 REROUTE_SPEAK_MIN_MS       = 30_000   // "Rerouting" is spoken at most this often
 BACK_ON_COURSE_HITS        = 2        // on-route fixes that discard a reroute in flight
@@ -449,7 +449,7 @@ Going off route asks for a reroute. `NavSession.rerouteGate` decides whether it 
 - A request inside the cooldown is dropped, so fixes biased toward a parallel road cannot cause
   a reroute storm. When the car never joined the route the last reroute gave (it went another
   way at once, under 50 m along it), the next may start after 3 s instead, once; the one after
-  waits the full 10 s.
+  waits the full 6 s.
 - A fetch still running past its deadline plus the grace is abandoned and a new one starts. The
   fetch runs on its own scope so the deadline can abandon it. `withTimeoutOrNull` cannot
   interrupt a blocked socket read or the on-phone router, and a fetch stuck there used to block
@@ -468,16 +468,17 @@ and each source gets a share:
 - A lean attempt gives the open router one try of `URGENT_OSRM_TIMEOUT_MS = 6_000`. An escalated
   one gives it up to three tries of `LADDER_OSRM_TRY_MS = 8_000` inside
   `LADDER_OSRM_SHARE = 0.55` of the budget.
-- When the open router answers, a lean attempt waits `URGENT_GOOGLE_GRACE_MS = 2_500` more for
+- When the open router answers, a lean attempt waits `RerouteDials.GOOGLE_WAIT_MS = 1_500` more for
   Google. If Google is not back, the open router's route goes out with no traffic.
 - When the open router gives nothing, `RerouteFallback.pick` takes Google's route with its own
   short steps if it is already back. Otherwise it races Google against the on-phone router for
   the time left and takes the first route.
 - If a downloaded region covers both ends of the trip, a lean attempt starts the on-phone route
-  alongside the open router and takes it when the open router has not answered within
-  `PHONE_FIRST_ONLINE_WAIT_MS = 2_500`. The compute gets `PHONE_FIRST_ONDEVICE_WAIT_MS = 4_000`
-  past that, never past the deadline. A trip with stops chains its legs on the phone the same
-  way.
+  alongside the open router. The open router has `RerouteDials.ONLINE_WAIT_MS = 900` to itself;
+  after that the first of the two with a route is taken (`PhoneFirst`). When the on-phone route
+  was taken, reroutes in the next 30 s give the open router only 200 ms. The compute gets
+  `PHONE_FIRST_ONDEVICE_WAIT_MS = 6_500` in all, never past the deadline. A trip with stops
+  chains its legs on the phone the same way.
 
 A route adopted with no traffic, with short steps, or with turns that went out without their
 street names is degraded. The recheck below replaces it once the sources recover.

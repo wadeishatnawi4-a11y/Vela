@@ -1071,14 +1071,14 @@ fun PlaceSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ActionPill(Sym.Directions, stringResource(R.string.place_directions), emphasized = true, onClick = onDirections)
+                ActionPill(Sym.Directions, stringResource(R.string.place_directions), emphasized = true, big = true, onClick = onDirections)
                 // START, right beside Directions (issue #272). Directions opens the picker, whose
                 // own Start sits BELOW the route list - with three routes on a large-font screen
                 // that is off the bottom of the sheet, so the common case (just take me there)
                 // needed a scroll. Not offered for the parked car, where you are already at the
                 // start of the walk and "Directions" is the useful verb.
                 if (onStartNavigation != null && !isParking) {
-                    ActionPill(Sym.Navigation, stringResource(R.string.place_start), onClick = onStartNavigation)
+                    ActionPill(Sym.Navigation, stringResource(R.string.place_start), big = true, onClick = onStartNavigation)
                 }
                 if (isParking) {
                     ActionPill(Sym.Delete, stringResource(R.string.place_clear_parking), onClick = onClearParking)
@@ -2046,11 +2046,8 @@ fun DirectionsPanel(
               }
                 if (routes.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
-                    Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = startClick, modifier = Modifier.weight(1f)) {
-                            Icon(Sym.Navigation, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                            Text(stringResource(R.string.place_start))
-                        }
+                    Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        StartButton(startClick, Modifier.weight(1f))
                         onSteps?.let {
                             FilledTonalButton(onClick = it) {
                                 // Soft glyph ink: the solid List glyph at the label's own color
@@ -2077,13 +2074,7 @@ fun DirectionsPanel(
             // Grows in only over the SAME last-160dp window the body fades out in - starting
             // it at the first pixel of travel had two Start buttons on screen mid-drag.
             app.vela.ui.SheetFold(startComposed, { ((160f - dirH.value) / 160f).coerceIn(0f, 1f) }) {
-                Button(
-                    onClick = startClick,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
-                ) {
-                    Icon(Sym.Navigation, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                    Text(stringResource(R.string.place_start))
-                }
+                StartButton(startClick, Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp))
             }
         }
     }
@@ -4687,7 +4678,7 @@ private fun AboutTab(
 /** One Google-style action pill — a rounded chip with an icon + label, sized to its content so a row
  *  of them scrolls horizontally. [emphasized] = the filled primary treatment (Directions). */
 @Composable
-private fun ActionPill(icon: ImageVector, label: String, emphasized: Boolean = false, onClick: () -> Unit) {
+private fun ActionPill(icon: ImageVector, label: String, emphasized: Boolean = false, big: Boolean = false, onClick: () -> Unit) {
     val bg = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
     val fg = if (emphasized) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
     Row(
@@ -4696,12 +4687,13 @@ private fun ActionPill(icon: ImageVector, label: String, emphasized: Boolean = f
             .background(bg)
             .dpadHighlight(androidx.compose.foundation.shape.CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .heightIn(min = if (big) StartButtonSize.MIN_HEIGHT else 0.dp)
+            .padding(horizontal = if (big) 26.dp else 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(if (big) StartButtonSize.ICON else 18.dp))
+        Spacer(Modifier.width(if (big) 10.dp else 6.dp))
+        Text(label, style = if (big) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
     }
 }
 

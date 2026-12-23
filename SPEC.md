@@ -1108,7 +1108,7 @@ HTTP 429, or a reply that landed on Google's sorry page (path `/sorry/`) or cons
 | Google silent | Open router's, no traffic | Open router's | `OSRM` |
 | Open router silent | On-device route when a region answers, else Google's | That source's own. Google's top route named from the tiles (`googleAlone`), the rest abbreviated | `OBF`, `GOOGLE_LINE_NAMED`, `GOOGLE_ABBREVIATED` |
 | No network | On-device route, no traffic | On-device | `OBF` |
-| No online answer within `planPhoneWaitMs` (6 s) while planning, a downloaded region covering the trip | On-device route, no traffic | On-device | `OBF` |
+| No online answer within `planPhoneWaitMs` (4 s) while planning, a downloaded region covering the trip | On-device route, no traffic | On-device | `OBF` |
 | Google off | As "Google silent". No Google request is made | | |
 | Reroute during a drive | The same rules under a deadline, one attempt per source, with the on-device route taken early where a region covers the trip (4.6) | | |
 
@@ -3301,7 +3301,7 @@ At 12 m a car gets 42 m and 84 m. `OFF_ROUTE_M` (40 m) and `FAR_OFF_M` (90 m) ar
 #### Rerouting
 
 ```
-REROUTE_COOLDOWN_MS         10_000   minimum gap between adopted reroutes (a recheck's heal does not count)
+REROUTE_COOLDOWN_MS          6_000   minimum gap between adopted reroutes (a recheck's heal does not count)
 REROUTE_FETCH_TIMEOUT_MS    20_000   an urgent attempt's deadline
 REROUTE_LADDER_TIMEOUT_MS   40_000   an escalated attempt's deadline
 REROUTE_ESCALATE_AFTER           2   failed urgent attempts before the full ladder
@@ -3312,10 +3312,12 @@ REROUTE_SPEAK_MIN_MS        30_000   "Rerouting" is spoken at most this often
 REACH_TOLERANCE_M              500   an adopted route must end this near the destination
 BACK_ON_COURSE_HITS              2   consecutive on-route fixes that discard a reroute
 URGENT_OSRM_TIMEOUT_MS       6_000   the one urgent OSRM call
-URGENT_GOOGLE_GRACE_MS       2_500   urgent wait for Google once OSRM answered
+GOOGLE_WAIT_MS               1_500   urgent wait for Google once OSRM answered (`RerouteDials`)
 URGENT_DEFAULT_BUDGET_MS    16_000   an urgent fetch given no budget
-PHONE_FIRST_ONLINE_WAIT_MS   2_500   urgent wait for OSRM before the on-device route is taken
-PHONE_FIRST_ONDEVICE_WAIT_MS 4_000   how long past that the on-device search may still take
+ONLINE_WAIT_MS                 900   urgent wait for OSRM before the on-device route may be taken (`RerouteDials`)
+ONLINE_WAIT_SILENT_MS          200   the same when OSRM was silent on a reroute a moment ago
+SILENT_KEEP_MS              30_000   how long that is remembered (`PhoneFirst`)
+PHONE_FIRST_ONDEVICE_WAIT_MS 6_500   how long the on-device search may take, from the fetch's start
 LADDER_OSRM_TRY_MS           8_000   one escalated OSRM try
 LADDER_OSRM_SHARE             0.55   share of an escalated budget OSRM may spend
 LADDER_SNAP_RESERVE_MS       6_000   an escalated fetch stops waiting for Google this early
@@ -3329,8 +3331,8 @@ TOOK_TURN_DEG                   45   ...going within this of the line's way
 LATE_TURN_MIN_LEFT_MS        1_500   deadline a turn-round ask again must leave after its wait
 REROUTE_COOLDOWN_UNJOINED_MS 3_000   the gap after a reroute whose route the car never joined
 JOINED_M                        50   meters along an adopted route that count as joining it
-BACK_ASKS                        2   asks again for one reroute whose route turns the car round where it is
-BACK_ASK_WAIT_MS             3_000   the wait before each of them
+BACK_ASKS                        1   asks again for one reroute whose route turns the car round where it is
+BACK_ASK_WAIT_MS             2_000   the wait before each of them
 BACK_ASK_MIN_MPS               4.0   only while the car moves at least this fast
 HELD_COURSE_MAX_M               25   a stopped car keeps its moving course this far from where it showed it
 TRACK_KEEP_M                   300   the car's own track kept for the turn-round test
@@ -3398,9 +3400,12 @@ START_REPLAN_M                 150   Start this far from the route plans again f
   unless an avoid is on. After that the three-try ladder runs under the longer deadline. The
   failure streak resets on any adopted route and on session start and stop.
 - Phone first: when `RouteEngine.covers(origin, destination, mode)` is true, an urgent fetch
-  starts the on-device route beside the open router and adopts it when the open router has not
-  answered within `PHONE_FIRST_ONLINE_WAIT_MS`. The on-device search gets
-  `PHONE_FIRST_ONDEVICE_WAIT_MS` more, then the fetch goes back to waiting on the open router. A
+  starts the on-device route beside the open router (`PhoneFirst`). The open router has the
+  reroute to itself for `ONLINE_WAIT_MS` (dial `reroutePhoneWaitMs`); after that the first of the
+  two with a route is taken, for up to `PHONE_FIRST_ONDEVICE_WAIT_MS` from the start, then the
+  fetch goes back to waiting on the open router. When a reroute took the on-device route, the
+  next ones within `SILENT_KEEP_MS` wait only `ONLINE_WAIT_SILENT_MS`, so a drive through a dead
+  zone, and the second ask of a way back onto the old route, do not pay the wait each time. A
   trip with stops chains its legs the same way. The adopted route is offline and trafficless,
   so the recheck heals it. On such a fetch the open router's call runs outside the fetch's scope
   (`abandonableAsync`): a scope returns only when its children have finished, and as a child the
@@ -8051,6 +8056,19 @@ into `MapUiState.cellUpdates`. The Downloaded row says how many pieces have a ne
 its Update pulls them again whole (`updateCells`). `maybeAutoPatch` does the same under the
 update setting (7.3).
 
+### 7.7 A region inside the APK
+
+`tools/hongqi/bundle_region.py <id> <in.apk> <out.apk>` adds one catalog region to a finished APK
+under `assets/region/`: `region.json` (`id`, `name`, `bbox`, and `obf`, `pack`, `basemap` as
+`{file, rev}`, and `fonts`), the published files, and the glyph pack cut to its Latin and Arabic
+ranges (1.6 MB of 62). `BundledRegion.install` runs once per start on the IO dispatcher, after the
+downloaded packs are opened. Each part goes through its store's `installFile` when it is not
+installed or its installed rev is older; the rev put in is kept in the `vela_bundled_region`
+preferences, so a part the user deleted is not put back until a newer build brings a newer rev
+(`wanted`). The fonts go in only when no glyph pack is installed (`GlyphPackStore.installFrom`).
+A build without `region.json` does nothing. The preference file is machine state and is not
+backed up.
+
 ---
 
 ## 8. Transit
@@ -10313,12 +10331,17 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `placeRetryStepMs` | 1000 | the wait 0 to 20 s | remote+adb | `MapViewModel.kt` | added to the wait for each further try |
 | `placesOneSetRev` | 20260923 | none | remote+adb | `MapViewModel.kt` | a places archive this new or newer hides the basemap's own points |
 | `placeTries` | 3 | 1 to 5 | remote+adb | `MapViewModel.kt` | tries per place load while Settings retries them |
-| `planPhoneWaitMs` | 6000 | 0 to 60000 | remote+adb | `DirectionsDials.kt` | how long a planning fetch waits for an online route where a downloaded region covers the trip, before it takes the on-device route (4.1); 0 waits for the online routers |
+| `planPhoneWaitMs` | 4000 | 0 to 60000 | remote+adb | `DirectionsDials.kt` | how long a planning fetch waits for an online route where a downloaded region covers the trip, before it takes the on-device route (4.1); 0 waits for the online routers |
 | `puckGestureSwap` | 0 | switch, not 0 | adb-only | `VelaMapView.kt` | swaps to the map's own arrow symbol during gestures; read once per drive |
 | `quickZoomDeadDp` | 20 | 0 to 80 | remote+adb | `MapZoomGestures.kt` | drag in dp before the one-finger zoom starts |
 | `quickZoomPerHeight` | 4 | 1 to 10 | remote+adb | `MapZoomGestures.kt` | one-finger zoom levels per map height of drag |
 | `recheckSec` | 120 (`RECHECK_INTERVAL_MS`) | 60 to 600 | remote+adb | `RecheckDials.kt` | a drive's re-check interval before its 25% spread (4.6) |
 | `replayLive` | 0 | switch, above 0 | adb-only | `NavController.kt` | a trip replay reroutes live (re-drive, 4.10) |
+| `rerouteBackAsks` | 1 (`BACK_ASKS`) | 0 to 3 | remote+adb | `RerouteDials.kt` | asks again for a reroute whose route turns a moving car round (4.6); 0 takes it at once |
+| `rerouteBackWaitMs` | 2000 (`BACK_ASK_WAIT_MS`) | 500 to 5000 | remote+adb | `RerouteDials.kt` | the wait before each of those asks |
+| `rerouteCooldownMs` | 6000 (`REROUTE_COOLDOWN_MS`) | 3000 to 30000 | remote+adb | `RerouteDials.kt` | minimum gap between adopted reroutes (4.6) |
+| `rerouteGoogleWaitMs` | 1500 | 300 to 5000 | remote+adb | `RerouteDials.kt` | how long a reroute waits for Google's traffic once the open router has answered (4.6) |
+| `reroutePhoneWaitMs` | 900 | 100 to 6000 | remote+adb | `RerouteDials.kt` | the open router's head start over the on-device route on a reroute in a downloaded region (4.6) |
 | `reviewsCacheSec` | 21600 | 60 to 86400 | remote+adb | `MapAskDials.kt` | how long a place's first reviews are reused |
 | `roadEdge` | 1 | switch, above 0 | remote+adb | `VelaMapView.kt` | road edges |
 | `roadNameSpacing` | 140 | none | adb-only | `VelaMapView.kt` | street-name spacing in px up to z16 |
